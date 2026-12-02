@@ -1,0 +1,476 @@
+/* Campaign Hearth: a full-screen title card. Everything is scoped to .campaign-hearth and sets its own colors. */
+
+/* 0.7.0 shared design system: the board follows the player's look (the --ui-* tokens, campaign dark as the fallback);
+   the art, the title over it and the "Previously on" recap keep the Hearth's own fixed dark look in any theme. */
+#campaign-hearth.campaign-hearth, .campaign-hearth .hh-art, .campaign-hearth .hh-recap {
+  --hh-ink: var(--ui-bg, #0f0c09);
+  --hh-surface: color-mix(in srgb, var(--ui-card, #18130e) 88%, transparent);
+  --hh-raised: var(--ui-header, #2c241a);
+  --hh-inset: var(--ui-input, rgba(10, 8, 6, 0.55));
+  --hh-line: var(--ui-line, rgba(234, 223, 200, 0.12));
+  --hh-line-strong: var(--ui-border, rgba(234, 223, 200, 0.26));
+  --hh-text: var(--ui-text, #eadfc8);
+  --hh-muted: var(--ui-muted, #a99b82);
+  --hh-brass: var(--ui-accent, #c9a45c);
+  --hh-brass-hi: var(--ui-accent, #f0cf86);
+  --hh-ember: var(--ui-accent, #e0703a);
+  --hh-good: var(--ui-good, #79b066);
+  --hh-bad: var(--ui-bad, #d0624a);
+  --hh-soft: color-mix(in srgb, var(--hh-text) 8%, transparent);
+  --hh-serif: var(--ui-font-title, "Palatino Linotype", "Book Antiqua", Palatino, "Iowan Old Style", Georgia, serif);
+  --hh-sans: var(--ui-font-body, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
+  --hh-horde: #9d2a1c;
+  --hh-blight: #a46bf0;
+}
+/* The art, title and recap: the Hearth's own look, whatever the player's theme. */
+.campaign-hearth .hh-art, .campaign-hearth .hh-recap {
+  --ui-bg: #0f0c09; --ui-card: #1c1610; --ui-header: #2c241a; --ui-input: rgba(10, 8, 6, 0.55); --ui-text: #eadfc8; --ui-muted: #a99b82;
+  --ui-accent: #c9a45c; --ui-accent-text: #1a1206; --ui-border: rgba(234, 223, 200, 0.26); --ui-line: rgba(234, 223, 200, 0.12);
+  --ui-good: #79b066; --ui-bad: #d0624a; --ui-texture: linear-gradient(transparent, transparent);
+  --ui-font-title: "Palatino Linotype", "Book Antiqua", Palatino, "Iowan Old Style", Georgia, serif;
+  --ui-font-body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+.campaign-hearth .hh-art, .campaign-hearth .hh-recap { --hh-brass-hi: #f0cf86; color: var(--hh-text); font-family: var(--hh-sans); font-size: 13px; }
+#campaign-hearth.campaign-hearth {
+  --hh-page: var(--ui-bg, #0f0c09);
+  position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100vh !important;
+  max-width: none !important; max-height: none !important; margin: 0; padding: 0; border: 0; border-radius: 0;
+  z-index: 90 !important; background: var(--hh-ink); color: var(--hh-text);
+  font-family: var(--hh-sans); font-size: 13px; line-height: 1.45; text-align: left;
+  animation: hh-in 0.6s ease both; box-shadow: none; overflow: hidden;
+}
+@keyframes hh-in { from { opacity: 0; } to { opacity: 1; } }
+.campaign-hearth *, .campaign-hearth *::before, .campaign-hearth *::after { box-sizing: border-box; }
+.campaign-hearth [hidden] { display: none !important; }
+.campaign-hearth button:not(:where(.cui-btn)) { all: unset; box-sizing: border-box; cursor: pointer; font-family: var(--hh-sans); }
+.campaign-hearth button:focus-visible { outline: 2px solid var(--hh-brass-hi); outline-offset: 2px; }
+.campaign-hearth button[disabled] { opacity: 0.3; cursor: default; }
+.campaign-hearth .hh-muted { color: var(--hh-muted); }
+.campaign-hearth .hh-bad { color: var(--hh-bad); }
+
+/* ----- layout: tall art beside the board, or wide art behind it ----- */
+.campaign-hearth .hh-root { position: absolute; inset: 0; display: grid; grid-template-columns: minmax(340px, 36%) 1fr; }
+.campaign-hearth .hh-root[data-orient="landscape"] { grid-template-columns: minmax(340px, 34%) 1fr; }
+.campaign-hearth .hh-art { position: relative; overflow: hidden; min-height: 0; }
+.campaign-hearth .hh-art-img {
+  position: absolute; inset: -3%; background: var(--art) center 18% / cover no-repeat;
+  animation: hh-drift 48s ease-in-out infinite alternate; transform-origin: 50% 30%;
+}
+@keyframes hh-drift { from { transform: scale(1.02) translate(0, 0); } to { transform: scale(1.09) translate(-1.2%, 0.8%); } }
+.campaign-hearth .hh-art-shade {
+  position: absolute; inset: 0; pointer-events: none;
+  background:
+    linear-gradient(to right, transparent 62%, color-mix(in srgb, var(--hh-page) 70%, transparent) 90%, var(--hh-page) 100%),
+    linear-gradient(to bottom, rgba(15, 12, 9, 0.35) 0%, transparent 22%, transparent 48%, rgba(15, 12, 9, 0.88) 78%, #0f0c09 100%),
+    radial-gradient(ellipse at 50% 35%, transparent 45%, rgba(0, 0, 0, 0.45) 100%);
+}
+.campaign-hearth .hh-embers { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; mix-blend-mode: screen; }
+
+/* Wide art: the image moves behind the whole screen; the art column keeps only the title. */
+.campaign-hearth .hh-root[data-orient="landscape"] .hh-art { position: static; }
+.campaign-hearth .hh-root[data-orient="landscape"] .hh-art-img { inset: -3%; background-position: center; z-index: 0; }
+.campaign-hearth .hh-root[data-orient="landscape"] .hh-embers { z-index: 1; }
+.campaign-hearth .hh-root[data-orient="landscape"] .hh-art-shade {
+  z-index: 1;
+  background:
+    linear-gradient(to right, rgba(15, 12, 9, 0.15) 0%, rgba(15, 12, 9, 0.2) 30%, rgba(15, 12, 9, 0.78) 48%, rgba(15, 12, 9, 0.9) 100%),
+    linear-gradient(to bottom, transparent 50%, rgba(15, 12, 9, 0.85) 100%);
+}
+.campaign-hearth .hh-root[data-orient="landscape"] .hh-title,
+.campaign-hearth .hh-root[data-orient="landscape"] .hh-art-btn { z-index: 2; }
+.campaign-hearth .hh-root[data-orient="landscape"] .hh-title { position: absolute; left: 0; bottom: 0; width: 36%; min-width: 340px; }
+.campaign-hearth .hh-root[data-orient="landscape"] .hh-board { position: relative; z-index: 2; }
+
+/* ----- title over the art ----- */
+.campaign-hearth .hh-title { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 44px 44px; text-shadow: 0 2px 12px rgba(0, 0, 0, 0.9); }
+.campaign-hearth .hh-kicker { font: 600 11px/1.3 var(--hh-sans); letter-spacing: 0.22em; text-transform: uppercase; color: var(--hh-brass); }
+.campaign-hearth .hh-title h1 {
+  margin: 6px 0 2px; border: 0; font: 600 clamp(44px, 5.2vw, 84px)/0.95 var(--hh-serif); letter-spacing: 0.01em;
+  color: transparent; background: linear-gradient(180deg, #fff3d6 0%, var(--hh-brass-hi) 45%, #b9853f 100%); -webkit-background-clip: text; background-clip: text;
+  filter: drop-shadow(0 3px 10px rgba(0, 0, 0, 0.8));
+}
+.campaign-hearth .hh-subtitle { font: italic 22px/1.25 var(--hh-serif); color: var(--hh-text); margin-bottom: 4px; }
+.campaign-hearth .hh-meta { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 14px; color: var(--hh-text); font-size: 13px; }
+.campaign-hearth .hh-meta span { display: inline-flex; align-items: center; gap: 7px; }
+.campaign-hearth .hh-meta i { color: var(--hh-brass); }
+.campaign-hearth .hh-art-btn {
+  position: absolute; top: 16px; left: 16px; padding: 6px 11px; border-radius: 999px; font-size: 12px; color: var(--hh-text);
+  background: rgba(0, 0, 0, 0.45); border: 1px solid var(--hh-line-strong); opacity: 0; transition: opacity 0.2s;
+  display: inline-flex; gap: 6px; align-items: center;
+}
+.campaign-hearth .hh-art:hover .hh-art-btn, .campaign-hearth .hh-art-btn:focus-visible { opacity: 1; }
+
+/* ----- the board ----- */
+.campaign-hearth .hh-board { display: flex; flex-direction: column; min-height: 0; min-width: 0; color: var(--hh-text); font-family: var(--hh-sans); font-size: 13px; background:
+  radial-gradient(ellipse at 20% 0%, color-mix(in srgb, var(--hh-brass) 10%, transparent), transparent 50%), var(--ui-texture, linear-gradient(transparent, transparent)), var(--hh-ink); }
+.campaign-hearth .hh-root[data-orient="landscape"] .hh-board { background: transparent; }
+.campaign-hearth .hh-bar { flex: none; min-height: min-content; overflow: visible; display: flex; align-items: center; gap: 8px; padding: 14px 24px; border-bottom: 1px solid var(--hh-line); flex-wrap: wrap; }
+.campaign-hearth .hh-links { display: flex; gap: 4px; flex-wrap: wrap; }
+.campaign-hearth .hh-link { display: inline-flex; align-items: center; gap: 7px; padding: 7px 11px; border-radius: 6px; color: var(--hh-muted); font-size: 12.5px; }
+.campaign-hearth .hh-link:hover { color: var(--hh-text); background: var(--hh-raised); }
+.campaign-hearth .hh-link i { color: var(--hh-brass); }
+.campaign-hearth .hh-spacer { flex: 1; }
+/* Buttons are the kit's (cui-btn); these are the Hearth's variants. */
+.campaign-hearth .cui-btn.hh-btn { min-height: 32px; padding: 0 12px; gap: 8px; font-size: 12.5px; }
+.campaign-hearth .cui-btn.hh-btn i { color: var(--cui-accent); }
+.campaign-hearth .cui-btn.hh-icon { padding: 0 10px; }
+.campaign-hearth .cui-btn.hh-on { background: color-mix(in srgb, var(--cui-accent) 20%, var(--cui-card)); border-color: var(--cui-accent); }
+.campaign-hearth .cui-btn.hh-warn { border-color: color-mix(in srgb, var(--hh-blight) 60%, transparent); }
+.campaign-hearth .cui-btn.hh-warn i { color: var(--hh-blight); }
+.campaign-hearth .cui-btn.hh-enter { min-height: 34px; padding: 0 16px; background: var(--cui-accent); border-color: var(--cui-accent); color: var(--cui-accent-text); }
+.campaign-hearth .cui-btn.hh-enter i { color: inherit; }
+.campaign-hearth .cui-btn.hh-enter:hover { filter: brightness(1.08); }
+
+.campaign-hearth .hh-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 24px; scrollbar-width: thin; scrollbar-color: var(--hh-line-strong) transparent; }
+
+/* ----- recap ----- */
+.campaign-hearth .hh-recap {
+  position: relative; margin-bottom: 20px; padding: 22px 26px 18px; border-radius: 10px;
+  background: linear-gradient(180deg, rgba(58, 44, 28, 0.6), rgba(30, 23, 16, 0.75)), var(--hh-surface);
+  border: 1px solid rgba(201, 164, 92, 0.35); box-shadow: inset 0 1px 0 rgba(255, 230, 180, 0.08), 0 10px 30px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(6px);
+}
+.campaign-hearth .hh-recap::before, .campaign-hearth .hh-recap::after {
+  content: ""; position: absolute; left: 26px; right: 26px; height: 1px; background: linear-gradient(90deg, transparent, var(--hh-brass), transparent); opacity: 0.6;
+}
+.campaign-hearth .hh-recap::before { top: 6px; }
+.campaign-hearth .hh-recap::after { bottom: 6px; }
+.campaign-hearth .hh-recap > header { display: flex; align-items: center; gap: 12px; }
+.campaign-hearth .hh-recap-head { flex: 1; text-align: center; }
+.campaign-hearth .hh-recap h2 { margin: 4px 0 0; border: 0; font: 600 26px/1.15 var(--hh-serif); color: var(--hh-text); }
+.campaign-hearth .hh-nav { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; color: var(--hh-brass); border: 1px solid var(--hh-line-strong); }
+.campaign-hearth .hh-nav:not([disabled]):hover { background: var(--hh-raised); }
+.campaign-hearth .hh-recap-text {
+  margin-top: 14px; max-height: 38vh; overflow-y: auto; padding-right: 6px;
+  font: 16px/1.65 var(--hh-serif); color: #efe5cf; scrollbar-width: thin; scrollbar-color: var(--hh-line-strong) transparent;
+}
+.campaign-hearth .hh-recap-text p { margin: 0 0 0.8em; }
+.campaign-hearth .hh-recap-text > p:first-child:not(.hh-muted)::first-letter { float: left; font: 600 3.1em/0.85 var(--hh-serif); padding: 6px 8px 0 0; color: var(--hh-brass-hi); }
+.campaign-hearth .hh-recap-text a.content-link { background: rgba(201, 164, 92, 0.15); border-color: rgba(201, 164, 92, 0.4); color: var(--hh-brass-hi); }
+.campaign-hearth .hh-recap-text section.secret { border-left: 3px solid var(--hh-blight); padding-left: 10px; color: var(--hh-muted); }
+.campaign-hearth .hh-recap > footer { display: flex; gap: 8px; justify-content: center; margin-top: 12px; }
+.campaign-hearth .hh-recap-empty { text-align: center; }
+
+/* ----- cards ----- */
+.campaign-hearth .hh-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; align-items: start; }
+.campaign-hearth .hh-card { background: var(--hh-surface); border: 1px solid var(--hh-line); border-radius: 10px; overflow: hidden; backdrop-filter: blur(6px); }
+.campaign-hearth .hh-card-party, .campaign-hearth .hh-card-stash { grid-column: span 2; }
+@media (max-width: 1500px) { .campaign-hearth .hh-card-party, .campaign-hearth .hh-card-stash { grid-column: auto; } }
+.campaign-hearth .hh-card > header {
+  display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--hh-line);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--hh-text) 4%, transparent), transparent);
+}
+.campaign-hearth .hh-card h2 { flex: 1; margin: 0; border: 0; font: 600 13px/1.2 var(--hh-sans); letter-spacing: 0.14em; text-transform: uppercase; color: var(--hh-brass); }
+.campaign-hearth .hh-card-body { padding: 12px 14px 14px; }
+.campaign-hearth .hh-card.hh-hidden { border-style: dashed; opacity: 0.6; }
+.campaign-hearth .hh-tag { font-size: 10.5px; padding: 1px 7px; border-radius: 999px; color: var(--hh-blight); border: 1px solid rgba(164, 107, 240, 0.5); }
+.campaign-hearth .hh-eye { display: none; width: 24px; height: 24px; border-radius: 5px; place-items: center; color: var(--hh-brass); }
+.campaign-hearth .hh-eye.hh-off { color: var(--hh-blight); }
+.campaign-hearth .hh-arranging .hh-eye { display: grid; border: 1px solid var(--hh-line-strong); }
+.campaign-hearth .hh-arranging .hh-card { outline: 1px dashed color-mix(in srgb, var(--hh-brass) 45%, transparent); outline-offset: 3px; }
+.campaign-hearth .hh-more { display: inline-block; margin-top: 8px; font-size: 12px; color: var(--hh-brass); }
+.campaign-hearth .hh-more:hover { text-decoration: underline; }
+.campaign-hearth .hh-pill { font-size: 11px; padding: 0 6px; border-radius: 999px; border: 1px solid var(--hh-line-strong); color: var(--hh-muted); margin-left: 4px; }
+.campaign-hearth .hh-mini { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 4px; color: var(--hh-muted); flex: none; }
+.campaign-hearth .hh-mini:hover { color: var(--hh-text); background: var(--hh-raised); }
+
+/* party */
+.campaign-hearth .hh-party { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 10px; }
+.campaign-hearth .hh-pc {
+  position: relative; display: grid; grid-template-columns: 54px 1fr auto; gap: 10px; align-items: center; padding: 10px;
+  border-radius: 8px; background: var(--hh-inset); border: 1px solid var(--hh-line); cursor: pointer; transition: border-color 0.15s;
+}
+.campaign-hearth .hh-pc:hover { border-color: var(--hh-brass); }
+.campaign-hearth .hh-pc-img { width: 54px; height: 54px; border-radius: 50%; object-fit: cover; object-position: top; border: 2px solid color-mix(in srgb, var(--hh-brass) 55%, transparent); background: #000; }
+.campaign-hearth .hh-pc-main { min-width: 0; }
+.campaign-hearth .hh-pc-name { font: 600 15px/1.2 var(--hh-serif); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.campaign-hearth .hh-insp { color: var(--hh-brass-hi); margin-left: 6px; font-size: 11px; }
+.campaign-hearth .hh-pc-sub { font-size: 11.5px; color: var(--hh-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 5px; }
+.campaign-hearth .hh-hp { position: relative; height: 15px; border-radius: 3px; background: color-mix(in srgb, var(--hh-text) 14%, transparent); overflow: hidden; border: 1px solid var(--hh-line); }
+.campaign-hearth .hh-hp i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(180deg, #8fc46f, #4f8a3a); transition: width 0.4s; }
+.campaign-hearth .hh-hp-mid i { background: linear-gradient(180deg, #e2b456, #a77a26); }
+.campaign-hearth .hh-hp-low i { background: linear-gradient(180deg, #e2654c, #9a2c1c); }
+.campaign-hearth .hh-hp span { position: relative; display: block; text-align: center; font: 600 10.5px/13px var(--hh-sans); color: var(--hh-text); }
+.campaign-hearth .hh-pc-stats { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--hh-text); }
+.campaign-hearth .hh-pc-stats span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.campaign-hearth .hh-pc-stats i { width: 12px; text-align: center; color: var(--hh-muted); font-size: 10.5px; }
+.campaign-hearth .hh-pc-stats .hh-bad i { color: var(--hh-bad); }
+.campaign-hearth .hh-pc-fx { grid-column: 1 / -1; display: flex; gap: 4px; flex-wrap: wrap; }
+.campaign-hearth .hh-pc-fx img { width: 20px; height: 20px; border: 0; border-radius: 3px; background: rgba(0, 0, 0, 0.4); }
+.campaign-hearth .hh-train { display: flex; align-items: center; gap: 6px; margin-top: 5px; font-size: 11px; color: var(--hh-muted); }
+.campaign-hearth .hh-train i.fa-dumbbell { color: var(--hh-brass); }
+.campaign-hearth .hh-bar-mini { flex: 1; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--hh-text) 14%, transparent); overflow: hidden; min-width: 30px; }
+.campaign-hearth .hh-bar-mini i { display: block; height: 100%; background: var(--hh-brass); }
+
+/* facts */
+.campaign-hearth .hh-facts { margin: 0; display: grid; gap: 7px; }
+.campaign-hearth .hh-facts > div { display: grid; grid-template-columns: 110px 1fr; gap: 10px; align-items: baseline; }
+.campaign-hearth .hh-facts dt { color: var(--hh-muted); font-size: 12px; display: flex; gap: 8px; align-items: baseline; }
+.campaign-hearth .hh-facts dt i { width: 14px; text-align: center; color: var(--hh-brass); }
+.campaign-hearth .hh-facts dd { margin: 0; font-size: 13.5px; color: var(--hh-text); }
+.campaign-hearth .hh-facts .hh-bad dd, .campaign-hearth .hh-facts .hh-bad dt i { color: var(--hh-bad); }
+.campaign-hearth .hh-blight { display: inline-flex; gap: 4px; vertical-align: middle; }
+.campaign-hearth .hh-blight i { width: 14px; height: 8px; border-radius: 2px; background: color-mix(in srgb, var(--hh-blight) 15%, transparent); border: 1px solid color-mix(in srgb, var(--hh-blight) 40%, transparent); }
+.campaign-hearth .hh-blight i.on { background: var(--hh-blight); box-shadow: 0 0 8px rgba(164, 107, 240, 0.7); }
+
+/* threads */
+.campaign-hearth .hh-threads { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.campaign-hearth .hh-threads li { display: flex; align-items: flex-start; gap: 8px; padding: 4px 2px; font: 14px/1.4 var(--hh-serif); }
+.campaign-hearth .hh-threads .hh-tick { color: var(--hh-brass); margin-top: 2px; flex: none; }
+.campaign-hearth .hh-thread-text { flex: 1; }
+.campaign-hearth .hh-threads li.hh-done .hh-thread-text { text-decoration: line-through; color: var(--hh-muted); }
+.campaign-hearth .hh-threads li.hh-secret .hh-thread-text { color: var(--hh-muted); font-style: italic; }
+.campaign-hearth .hh-threads li.hh-secret .hh-mini i.fa-eye-slash { color: var(--hh-blight); }
+.campaign-hearth .hh-add { display: flex; gap: 6px; margin-top: 8px; }
+.campaign-hearth input[type="text"], .campaign-hearth input[type="search"] {
+  flex: 1; height: 30px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--hh-line-strong); background: var(--hh-inset);
+  color: var(--hh-text); font: 13px var(--hh-sans); box-shadow: none;
+}
+.campaign-hearth input:focus { outline: none; border-color: var(--hh-brass); }
+
+/* stash */
+.campaign-hearth .hh-coins-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 6px 0; border-bottom: 1px solid var(--hh-line); }
+.campaign-hearth .hh-coins-label { font: 600 14px var(--hh-serif); min-width: 120px; }
+.campaign-hearth .hh-coin { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.campaign-hearth .hh-coin small { color: var(--hh-muted); font-weight: 400; }
+.campaign-hearth .hh-coin i { width: 11px; height: 11px; border-radius: 50%; box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(0, 0, 0, 0.5); }
+.campaign-hearth .hh-coin-pp i { background: #dfe4ea; }
+.campaign-hearth .hh-coin-gp i { background: #e7b84a; }
+.campaign-hearth .hh-coin-ep i { background: #b9c48a; }
+.campaign-hearth .hh-coin-sp i { background: #b8bcc4; }
+.campaign-hearth .hh-coin-cp i { background: #b46a3c; }
+.campaign-hearth .hh-inv-tools { display: flex; gap: 8px; margin: 10px 0 6px; }
+.campaign-hearth .hh-inv { max-height: 330px; overflow-y: auto; padding-right: 4px; scrollbar-width: thin; scrollbar-color: var(--hh-line-strong) transparent; }
+.campaign-hearth .hh-inv-group h3 { margin: 10px 0 4px; border: 0; font: 600 11px var(--hh-sans); letter-spacing: 0.12em; text-transform: uppercase; color: var(--hh-muted); }
+.campaign-hearth .hh-inv-row { display: grid; grid-template-columns: 24px 1fr auto 40px; gap: 8px; align-items: center; padding: 3px 6px; border-radius: 5px; cursor: pointer; }
+.campaign-hearth .hh-inv-row:hover { background: var(--hh-raised); }
+.campaign-hearth .hh-inv-row b { text-align: right; font-variant-numeric: tabular-nums; color: var(--hh-muted); font-weight: 600; }
+.campaign-hearth .hh-inv-icon { width: 24px; height: 24px; border: 0; border-radius: 4px; display: grid; place-items: center; color: var(--hh-brass); }
+.campaign-hearth .hh-inv-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.campaign-hearth .hh-inv-name small { color: var(--hh-muted); }
+.campaign-hearth .hh-rarity { font-size: 10.5px; text-transform: capitalize; padding: 0 6px; border-radius: 999px; border: 1px solid currentColor; }
+.campaign-hearth .hh-r-uncommon { color: color-mix(in srgb, #5fd16a 62%, var(--hh-text)); }
+.campaign-hearth .hh-r-rare { color: color-mix(in srgb, #4f9cf2 62%, var(--hh-text)); }
+.campaign-hearth .hh-r-veryRare { color: color-mix(in srgb, #b06cf2 62%, var(--hh-text)); }
+.campaign-hearth .hh-r-legendary { color: color-mix(in srgb, #f29a3a 62%, var(--hh-text)); }
+.campaign-hearth .hh-r-artifact { color: color-mix(in srgb, #e6cc80 62%, var(--hh-text)); }
+
+/* Rarity colours mix with the theme's text so they read on light and dark boards alike. */
+
+/* factions */
+.campaign-hearth .hh-factions { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; }
+.campaign-hearth .hh-factions li { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; }
+.campaign-hearth .hh-f-name { font: 14px var(--hh-serif); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.campaign-hearth .hh-f-pips { display: inline-flex; gap: 3px; }
+.campaign-hearth .hh-f-pips i { width: 6px; height: 6px; transform: rotate(45deg); background: var(--hh-brass); }
+.campaign-hearth .hh-f-rank { font-size: 12px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--hh-line-strong); min-width: 76px; text-align: center; }
+.campaign-hearth .hh-f-high .hh-f-rank { color: var(--hh-brass); border-color: color-mix(in srgb, var(--hh-brass) 50%, transparent); }
+.campaign-hearth .hh-f-neg .hh-f-rank { color: var(--hh-bad); border-color: color-mix(in srgb, var(--hh-bad) 50%, transparent); }
+.campaign-hearth .hh-f-zero .hh-f-rank { color: var(--hh-muted); }
+
+/* clocks */
+.campaign-hearth .hh-clocks { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 10px; }
+.campaign-hearth .hh-clock { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; font-size: 12px; }
+.campaign-hearth .hh-clock-svg { width: 56px; height: 56px; filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.5)); }
+.campaign-hearth .hh-clock-svg path { fill: color-mix(in srgb, var(--hh-text) 10%, transparent); stroke: var(--hh-line-strong); stroke-width: 0.8; }
+.campaign-hearth .hh-clock-svg path.on { fill: var(--hh-ember); }
+.campaign-hearth .hh-clock-svg .rim { fill: none; stroke: var(--hh-brass); stroke-width: 1.4; }
+.campaign-hearth .hh-clock.hh-full .hh-clock-svg path.on { fill: var(--hh-bad); }
+.campaign-hearth .hh-clock.hh-secret { opacity: 0.6; }
+.campaign-hearth .hh-clock.hh-secret .hh-clock-svg path.on { fill: var(--hh-blight); }
+
+/* rumors */
+.campaign-hearth .hh-rumors { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.campaign-hearth .hh-rumors li { padding-left: 12px; border-left: 2px solid color-mix(in srgb, var(--hh-brass) 50%, transparent); }
+.campaign-hearth .hh-rumors q { font: italic 14px/1.45 var(--hh-serif); }
+.campaign-hearth .hh-rumors small { display: block; color: var(--hh-muted); margin-top: 2px; }
+
+/* charter */
+.campaign-hearth .hh-charter-name { font: 600 17px var(--hh-serif); margin-bottom: 8px; }
+.campaign-hearth .hh-charter .hh-btn { margin-top: 12px; }
+
+/* ----- art dialog ----- */
+.campaign-hearth-dialog .hh-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; max-height: 60vh; overflow-y: auto; margin-top: 8px; }
+.campaign-hearth-dialog .hh-gal { all: unset; cursor: pointer; aspect-ratio: 3 / 4; border-radius: 6px; overflow: hidden; border: 2px solid transparent; background: #000; }
+.campaign-hearth-dialog .hh-gal img { width: 100%; height: 100%; object-fit: cover; border: 0; display: block; }
+.campaign-hearth-dialog .hh-gal:hover { border-color: color-mix(in srgb, var(--ui-accent, #c9a45c) 60%, transparent); }
+.campaign-hearth-dialog .hh-gal.hh-on { border-color: var(--ui-accent, #f0cf86); box-shadow: 0 0 12px color-mix(in srgb, var(--ui-accent, #f0cf86) 60%, transparent); }
+.campaign-hearth-dialog .form-group.stacked { flex-direction: column; align-items: stretch; }
+.campaign-hearth-dialog textarea { min-height: 160px; font-family: "Palatino Linotype", Georgia, serif; font-size: 14px; }
+
+/* ----- small screens ----- */
+@media (max-width: 1000px) {
+  .campaign-hearth .hh-root, .campaign-hearth .hh-root[data-orient="landscape"] { grid-template-columns: 1fr; grid-template-rows: 42vh 1fr; }
+  .campaign-hearth .hh-root[data-orient="landscape"] .hh-title { width: 100%; top: 0; bottom: auto; height: 42vh; display: flex; flex-direction: column; justify-content: flex-end; }
+  .campaign-hearth .hh-card-party, .campaign-hearth .hh-card-stash { grid-column: auto; }
+}
+@media (prefers-reduced-motion: reduce) { .campaign-hearth .hh-art-img { animation: none; } #campaign-hearth.campaign-hearth { animation: none; } }
+
+/* ----- calendar panel ----- */
+.campaign-hearth .hh-cal { --s0: #7fb069; --s1: #e6b84e; --s2: #d0703a; --s3: #8fb6d8; }
+.campaign-hearth .hh-cal-head { display: flex; align-items: center; gap: 10px; }
+.campaign-hearth .hh-cal-title { flex: 1; text-align: center; }
+.campaign-hearth .hh-cal-title h3 { margin: 0; border: 0; font: 600 22px/1.1 var(--hh-serif); color: var(--hh-text); }
+.campaign-hearth .hh-cal-title .hh-muted { font-size: 12px; margin-top: 2px; }
+.campaign-hearth .hh-cal-note { margin: 8px 0 0; text-align: center; font: italic 13px/1.4 var(--hh-serif); color: var(--hh-muted); }
+.campaign-hearth .hh-cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-top: 12px; --sc: var(--s0); }
+.campaign-hearth .hh-cal-grid.hh-season-1 { --sc: var(--s1); }
+.campaign-hearth .hh-cal-grid.hh-season-2 { --sc: var(--s2); }
+.campaign-hearth .hh-cal-grid.hh-season-3 { --sc: var(--s3); }
+.campaign-hearth .hh-dow { text-align: center; font: 600 10.5px var(--hh-sans); letter-spacing: 0.08em; text-transform: uppercase; color: var(--hh-muted); padding-bottom: 2px; }
+.campaign-hearth .hh-day {
+  position: relative; aspect-ratio: 1 / 0.8; border-radius: 5px; display: grid; place-items: center; font-variant-numeric: tabular-nums;
+  background: var(--hh-inset); border: 1px solid var(--hh-line); font-size: 12.5px; color: var(--hh-text);
+}
+.campaign-hearth .hh-day.hh-past { color: color-mix(in srgb, var(--hh-text) 38%, transparent); background: color-mix(in srgb, var(--hh-text) 4%, transparent); }
+.campaign-hearth .hh-day.hh-hol { border-color: color-mix(in srgb, var(--sc) 60%, transparent); }
+.campaign-hearth .hh-day i { position: absolute; top: 3px; right: 4px; font-size: 7px; color: var(--sc); }
+.campaign-hearth .hh-day.hh-today {
+  background: color-mix(in srgb, var(--sc) 28%, var(--hh-inset)); border-color: var(--sc); color: var(--hh-text); font-weight: 700;
+  box-shadow: 0 0 0 1px var(--sc), 0 0 14px color-mix(in srgb, var(--sc) 55%, transparent);
+}
+.campaign-hearth .hh-ribbon { display: grid; grid-template-columns: repeat(12, 1fr); gap: 2px; margin-top: 12px; }
+.campaign-hearth .hh-rib { position: relative; height: 7px; border-radius: 2px; opacity: 0.4; }
+.campaign-hearth .hh-rib.hh-s0 { background: var(--s0); }
+.campaign-hearth .hh-rib.hh-s1 { background: var(--s1); }
+.campaign-hearth .hh-rib.hh-s2 { background: var(--s2); }
+.campaign-hearth .hh-rib.hh-s3 { background: var(--s3); }
+.campaign-hearth .hh-rib.hh-rib-view { opacity: 0.75; }
+.campaign-hearth .hh-rib.hh-rib-now { opacity: 1; }
+.campaign-hearth .hh-rib b { position: absolute; top: -4px; width: 3px; height: 15px; margin-left: -1.5px; border-radius: 2px; background: var(--hh-text); box-shadow: 0 0 6px var(--hh-text); }
+.campaign-hearth .hh-soon { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 5px; }
+.campaign-hearth .hh-soon li { display: flex; align-items: baseline; gap: 8px; font-size: 13px; }
+.campaign-hearth .hh-soon li > i { color: var(--hh-brass); font-size: 9px; }
+.campaign-hearth .hh-soon li span { flex: 1; }
+.campaign-hearth .hh-soon b { font: 600 14px var(--hh-serif); }
+.campaign-hearth .hh-soon small, .campaign-hearth .hh-soon em { color: var(--hh-muted); }
+.campaign-hearth .hh-cal .hh-more { margin-right: 12px; }
+
+/* ----- calendar editor (a normal Foundry window) ----- */
+.campaign-hearth-calendar .window-content { padding: 0; display: flex; flex-direction: column; }
+.campaign-hearth-calendar .hc-body { flex: 1; overflow-y: auto; padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; }
+.campaign-hearth-calendar .hc-status { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 6px; border: 1px solid var(--ui-border, #555); }
+.campaign-hearth-calendar .hc-status span { flex: 1; }
+.campaign-hearth-calendar .hc-status.hc-on { border-color: var(--ui-good, #6aa84f); background: color-mix(in srgb, var(--ui-good, #6aa84f) 12%, transparent); }
+.campaign-hearth-calendar .hc-status.hc-on > i { color: var(--ui-good, #6aa84f); }
+.campaign-hearth-calendar .hc-status button { flex: none; width: auto; }
+.campaign-hearth-calendar .hc-row { display: grid; grid-template-columns: 2fr 1fr 1.4fr; gap: 10px; }
+.campaign-hearth-calendar .hc-row label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
+.campaign-hearth-calendar .hint { margin: 0; font-size: 12px; opacity: 0.75; }
+.campaign-hearth-calendar .hc-seasons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.campaign-hearth-calendar fieldset { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.campaign-hearth-calendar .hc-season legend input { font-weight: 700; width: 12em; }
+.campaign-hearth-calendar .hc-winter { display: flex; align-items: center; gap: 6px; font-size: 12px; opacity: 0.85; }
+.campaign-hearth-calendar .hc-month { display: grid; grid-template-columns: 1.6em 9em 1fr; gap: 6px; align-items: center; }
+.campaign-hearth-calendar .hc-num { text-align: right; opacity: 0.6; font-variant-numeric: tabular-nums; }
+.campaign-hearth-calendar .hc-note { font-style: italic; }
+.campaign-hearth-calendar .hc-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.campaign-hearth-calendar .hc-hols { display: flex; flex-direction: column; gap: 6px; }
+.campaign-hearth-calendar .hc-hol { display: grid; grid-template-columns: 11em 4em 12em 1fr 2em; gap: 6px; align-items: center; }
+.campaign-hearth-calendar .hc-hol button, .campaign-hearth-calendar fieldset > button { width: auto; }
+.campaign-hearth-calendar .hc-foot { display: flex; gap: 8px; justify-content: flex-end; padding: 10px 16px; border-top: 1px solid var(--ui-line, #555); }
+.campaign-hearth-calendar .hc-foot button { width: auto; }
+.campaign-hearth-calendar .hc-save { font-weight: 700; }
+
+/* ----- session controls and weather buttons (0.3.0) ----- */
+.campaign-hearth .cui-btn.hh-danger i { color: var(--hh-bad); }
+.campaign-hearth .cui-btn.hh-danger:hover { border-color: var(--hh-bad); }
+.campaign-hearth .hh-recap > footer { flex-wrap: wrap; }
+.campaign-hearth .hh-wx-btns { display: inline-flex; gap: 2px; margin-left: 6px; vertical-align: middle; }
+.campaign-hearth .hh-wx-note { margin-top: 3px; font-size: 12px; font-style: italic; color: var(--hh-muted); }
+
+/* ----- days passed (0.4.0) ----- */
+.campaign-hearth .hh-span { margin-top: 6px; display: inline-flex; align-items: center; gap: 7px; padding: 2px 12px; border-radius: 999px;
+  font-size: 12.5px; color: var(--hh-text); background: color-mix(in srgb, var(--hh-brass) 12%, transparent); border: 1px solid color-mix(in srgb, var(--hh-brass) 35%, transparent); }
+.campaign-hearth .hh-span i { color: var(--hh-brass); font-size: 11px; }
+.campaign-hearth .hh-span span { color: var(--hh-muted); }
+
+/* ----- moons ----- */
+.campaign-hearth .hh-day-moons { position: absolute; bottom: 2px; left: 0; right: 0; display: flex; justify-content: center; gap: 1px; line-height: 0; }
+.campaign-hearth .hh-day-moons .hh-moon { display: block; }
+.campaign-hearth .hh-sky { list-style: none; margin: 12px 0 0; padding: 10px 0 0; border-top: 1px solid var(--hh-line); display: flex; flex-wrap: wrap; gap: 8px 18px; }
+.campaign-hearth .hh-sky li { display: flex; align-items: center; gap: 8px; }
+.campaign-hearth .hh-sky .hh-moon { flex: none; filter: drop-shadow(0 0 4px rgba(220, 225, 255, 0.35)); }
+.campaign-hearth .hh-sky span { display: grid; line-height: 1.2; }
+.campaign-hearth .hh-sky b { font: 600 13.5px var(--hh-serif); }
+.campaign-hearth .hh-sky small { color: var(--hh-muted); font-size: 11.5px; }
+.campaign-hearth-calendar .hc-moon { display: grid; grid-template-columns: 2.4em 13em auto auto 2em; gap: 8px; align-items: center; margin-bottom: 6px; }
+.campaign-hearth-calendar .hc-moon label { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+.campaign-hearth-calendar .hc-moon input[type=number] { width: 4.2em; }
+.campaign-hearth-calendar .hc-moon select { width: 10em; }
+.campaign-hearth-calendar .hc-moon input[type=color] { width: 2.2em; height: 26px; padding: 0; border: 0; background: none; }
+.campaign-hearth-calendar .hc-moon button { width: auto; }
+
+/* ----- recording, end session ----- */
+.campaign-hearth .hh-rec { margin-top: 10px; display: inline-flex; align-items: center; gap: 8px; font: 600 11px var(--hh-sans); letter-spacing: 0.1em;
+  text-transform: uppercase; color: #ffb4a0; padding: 3px 10px; border-radius: 999px; background: rgba(157, 42, 28, 0.35); border: 1px solid rgba(224, 112, 58, 0.5); }
+.campaign-hearth .hh-rec i { width: 8px; height: 8px; border-radius: 50%; background: #ff5a3c; box-shadow: 0 0 8px #ff5a3c; animation: hh-pulse 1.6s ease-in-out infinite; }
+@keyframes hh-pulse { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .campaign-hearth .hh-rec i { animation: none; } }
+.campaign-hearth .cui-btn.hh-end { border-color: var(--hh-bad); background: color-mix(in srgb, var(--hh-bad) 22%, var(--cui-card)); }
+.campaign-hearth .cui-btn.hh-end i { color: var(--hh-bad); }
+.campaign-hearth-dialog .hh-draft-note { margin: 4px 0 8px; padding: 6px 10px; border-radius: 4px; background: color-mix(in srgb, var(--ui-accent, #c9a45c) 15%, transparent); border-left: 3px solid var(--ui-accent, #c9a45c); }
+
+/* ----- chronicle ----- */
+.campaign-hearth .hh-chron { max-width: 980px; margin: 0 auto; }
+.campaign-hearth .hh-chron-head h2, .campaign-hearth .hh-chron-empty h2 { margin: 0; border: 0; font: 600 30px/1.1 var(--hh-serif); color: var(--hh-text); }
+.campaign-hearth .hh-chron-head p { margin: 4px 0 18px; font-size: 13px; }
+.campaign-hearth .hh-chron-line { --s0: #7fb069; --s1: #e6b84e; --s2: #d0703a; --s3: #8fb6d8; position: relative; display: grid; grid-template-columns: 110px 28px 1fr; }
+.campaign-hearth .hh-chron-line::before { content: ""; position: absolute; left: 123px; top: 8px; bottom: 8px; width: 2px; background: linear-gradient(var(--hh-line-strong), var(--hh-line)); }
+.campaign-hearth .hh-chron-year { grid-column: 1 / -1; margin: 6px 0 10px; font: 600 12px var(--hh-sans); letter-spacing: 0.16em; text-transform: uppercase; color: var(--hh-brass); }
+.campaign-hearth .hh-chron-item { display: contents; cursor: pointer; --sc: var(--hh-brass); }
+.campaign-hearth .hh-chron-item.hh-cs0 { --sc: var(--s0); } .campaign-hearth .hh-chron-item.hh-cs1 { --sc: var(--s1); }
+.campaign-hearth .hh-chron-item.hh-cs2 { --sc: var(--s2); } .campaign-hearth .hh-chron-item.hh-cs3 { --sc: var(--s3); }
+.campaign-hearth .hh-chron-when { text-align: right; padding: 16px 4px 0 0; display: grid; align-content: start; }
+.campaign-hearth .hh-chron-when b { font: 600 14px/1.2 var(--hh-serif); color: var(--hh-text); }
+.campaign-hearth .hh-chron-when small { color: var(--sc); font-size: 11.5px; }
+.campaign-hearth .hh-chron-node { position: relative; display: grid; justify-items: center; padding-top: 20px; }
+.campaign-hearth .hh-chron-node i { width: 14px; height: 14px; border-radius: 50%; background: var(--hh-ink); border: 3px solid var(--sc); box-shadow: 0 0 10px color-mix(in srgb, var(--sc) 60%, transparent); z-index: 1; }
+.campaign-hearth .hh-chron-card { display: grid; grid-template-columns: 120px 1fr; margin: 4px 0 4px 8px; border-radius: 8px; overflow: hidden;
+  background: var(--hh-surface); border: 1px solid var(--hh-line); transition: border-color 0.15s, transform 0.15s, box-shadow 0.15s; }
+.campaign-hearth .hh-chron-item:hover .hh-chron-card { border-color: color-mix(in srgb, var(--sc) 70%, transparent); transform: translateX(3px); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35); }
+.campaign-hearth .hh-chron-item.hh-secret .hh-chron-card { border-style: dashed; }
+.campaign-hearth .hh-chron-art { background: var(--art) center 20% / cover no-repeat; min-height: 110px; filter: saturate(0.9); }
+.campaign-hearth .hh-chron-main { padding: 12px 16px 14px; min-width: 0; }
+.campaign-hearth .hh-chron-main h3 { margin: 2px 0 4px; border: 0; font: 600 20px/1.2 var(--hh-serif); color: var(--hh-text); }
+.campaign-hearth .hh-chron-main p { margin: 6px 0 0; font: 14px/1.45 var(--hh-serif); color: color-mix(in srgb, var(--hh-text) 82%, transparent); }
+.campaign-hearth .hh-chron-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: var(--hh-muted); }
+.campaign-hearth .hh-chron-meta i { color: var(--sc); margin-right: 5px; }
+.campaign-hearth .hh-chron-meta .hh-live { color: var(--hh-bad); } .campaign-hearth .hh-chron-meta .hh-live i { color: #ff5a3c; font-size: 8px; }
+.campaign-hearth .hh-chron-gap { grid-column: 2 / -1; padding: 4px 0 4px 2px; }
+.campaign-hearth .hh-chron-gap span { display: inline-flex; align-items: center; gap: 6px; margin-left: 0; padding: 1px 10px; border-radius: 999px; position: relative; z-index: 1;
+  font-size: 11.5px; color: var(--hh-muted); background: var(--hh-ink); border: 1px solid var(--hh-line); }
+.campaign-hearth .hh-chron-gap i { color: var(--hh-brass); font-size: 10px; }
+@media (max-width: 900px) {
+  .campaign-hearth .hh-chron-line { grid-template-columns: 70px 24px 1fr; }
+  .campaign-hearth .hh-chron-line::before { left: 81px; }
+  .campaign-hearth .hh-chron-card { grid-template-columns: 1fr; }
+  .campaign-hearth .hh-chron-art { min-height: 70px; }
+}
+
+/* ----- 0.6.0: GM tools ----- */
+.campaign-hearth .hh-art-btn { opacity: 0.85; }
+.campaign-hearth .hh-art-img.hh-noart { background: radial-gradient(ellipse at 30% 30%, #3a2a1c 0%, #1a130d 55%, #0b0806 100%); }
+.campaign-hearth .hh-art.hh-drop::after { content: "Drop to use this image"; position: absolute; inset: 12px; display: flex; align-items: center; justify-content: center;
+  border: 2px dashed var(--hh-line-strong); border-radius: 12px; background: rgba(0, 0, 0, 0.5); color: var(--hh-text); font-size: 18px; z-index: 3; }
+.campaign-hearth .hh-preview { margin: 0 16px 8px; padding: 6px 12px; border-radius: 8px; border: 1px dashed var(--hh-line-strong); display: flex; align-items: center; gap: 8px; }
+.campaign-hearth .hh-recap-tools { margin-top: 10px; display: flex; gap: 6px; }
+.campaign-hearth .hh-draft p { font-style: italic; opacity: 0.9; }
+.campaign-hearth-window .hh-wx-editor { padding: 10px 14px; display: flex; flex-direction: column; gap: 8px; height: 100%; }
+.campaign-hearth-window .hh-tabs { display: flex; gap: 4px; }
+.campaign-hearth-window .hh-tab { width: auto; flex: 1; }
+.campaign-hearth-window .hh-tab.hh-on { border-color: var(--ui-accent, #c9a227); background: color-mix(in srgb, var(--ui-accent, #c9a227) 18%, var(--ui-card, transparent)); }
+.campaign-hearth-window .hh-wx-table { width: 100%; border-collapse: collapse; }
+.campaign-hearth-window .hh-wx-table td { padding: 2px 4px; }
+.campaign-hearth-window .hh-wx-table input[type=number] { width: 46px; }
+.campaign-hearth-window .hh-wx-editor footer { display: flex; gap: 6px; align-items: center; margin-top: auto; }
+.campaign-hearth-window .hh-wx-editor footer button { width: auto; }
+.campaign-hearth-window .hh-wx-status { flex: 1; opacity: 0.8; }
+.campaign-hearth-dialog h4 { margin: 8px 0 4px; }
+
+.campaign-hearth .hh-crest { width: 26px; height: 26px; border-radius: 4px; object-fit: contain; vertical-align: middle; margin-right: 8px; }
+.campaign-hearth .hh-crest-blank { display: inline-flex; align-items: center; justify-content: center; color: #f3e7c9; font-size: 14px; }
+
+/* One eye per clock (GM): show or hide that clock for players. */
+.campaign-hearth .hh-clock-eye { width: 20px; height: 20px; font-size: 11px; }
+.campaign-hearth .hh-clock.hh-secret .hh-clock-eye { color: var(--hh-blight); }

@@ -1,0 +1,52 @@
+{
+  "id": "campaign-hearth",
+  "title": "Campaign Hearth",
+  "description": "The landing page for Ryan's WoW-inspired campaign: a full-screen title card where every session starts. Painted art, the session number and the in-game date, the 'Previously on' recap (one journal page per session, hidden until the GM reveals it), and dashboards the players can read: the party, the party stash and pocket coin, the day's weather and the party's region, faction standing, campaign clocks, posted rumors, the charter, and open threads. The GM chooses which panels players see. Reads Campaign Ledger, Campaign Atlas and Campaign Professions when they are active; works without them. Opens for everyone when they join, and from the token controls.",
+  "version": "0.7.1",
+  "authors": [
+    {
+      "name": "Ryan Parker"
+    }
+  ],
+  "compatibility": {
+    "minimum": "14",
+    "verified": "14"
+  },
+  "relationships": {
+    "systems": [
+      {
+        "id": "dnd5e",
+        "type": "system",
+        "compatibility": {
+          "minimum": "5.0.0",
+          "verified": "6.0.6"
+        }
+      }
+    ],
+    "recommends": [
+      {
+        "id": "campaign-ledger",
+        "type": "module",
+        "reason": "The in-game date, faction standing, clocks, rumors, training and the charter."
+      },
+      {
+        "id": "campaign-atlas",
+        "type": "module",
+        "reason": "The weather, the season and the party's region with its blight."
+      },
+      {
+        "id": "campaign-professions",
+        "type": "module",
+        "reason": "The charter's larder and vault in the stash panel."
+      }
+    ]
+  },
+  "esmodules": [
+    "scripts/main.mjs"
+  ],
+  "styles": [
+    "styles/ui-kit.css"
+  ],
+  "flags": {},
+  "socket": true
+}
