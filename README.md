@@ -1,4 +1,4 @@
-# Campaign Hearth (0.8.1)
+# Campaign Hearth (0.9.0)
 
 The screen every session starts on. A full-screen title card with painted art on one side and the board on the other: the session number, the in-game date, the "Previously on…" recap, and dashboards players can read before play begins. Players stay on it until the GM lets them in.
 
