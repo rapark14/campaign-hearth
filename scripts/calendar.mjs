@@ -5,7 +5,13 @@
  * reads game.time.calendar follows it: dnd5e's calendar HUD and rests, the Ledger's dates and Dawn, the Atlas's
  * season and weather. Names, the year and days of note are a world setting the GM edits in the calendar editor;
  * edits apply live on every client.
+ *
+ * A calendar imported from a file (calendar-import.mjs) takes its place in that same list entry: the setting then also
+ * holds `imported`, with its own months, weeks, leap years and seasons. isActive() is true only for the 12 x 28 calendar;
+ * isImported() only for an imported one; inUse() for either.
  */
+import { ImportedCalendar } from "./calendar-import.mjs";
+
 const ID = "campaign-hearth";
 export const CAL_KEY = "campaign";
 const DAYS_PER_WEEK = 7, WEEKS = 4, MONTHS = 12;
@@ -49,6 +55,18 @@ export function calendarDef() {
   };
 }
 
+/** The imported calendar saved in the setting (ImportedCalendar), whether or not the world uses it, or null. */
+let importedNow = null;
+export const imported = () => importedNow;
+function readImported() {
+  importedNow = null;
+  try {
+    const data = game.settings.get(ID, "calendar")?.imported;
+    if ( data?.months?.length ) importedNow = new ImportedCalendar(foundry.utils.deepClone(data));
+  } catch(err) { console.error(`${ID} | The imported calendar couldn't be read, so the standard one is used.`, err); }
+  return importedNow;
+}
+
 const abbr = name => String(name).replace(/[^A-Za-z]/g, "").slice(0, 3) || String(name).slice(0, 3);
 
 /** The Foundry calendar config for a definition. yearZero makes the current world year read as def.year. */
@@ -66,6 +84,23 @@ export function buildConfig(def = calendarDef(), worldYear = null) {
   };
 }
 
+/** The Foundry calendar config for an imported calendar. */
+function importedConfig(cal) {
+  const d = cal.data, starts = d.seasons.map(s => cal.epochOf(d.yearZero, s.month, s.day) - cal.yearStart(d.yearZero) + 1);
+  return {
+    name: d.name,
+    years: { yearZero: d.yearZero, firstWeekday: cal.parts(cal.epochAt(0)).weekday },
+    months: { values: d.months.map((m, i) => ({ name: m.name, abbreviation: abbr(m.name), ordinal: i + 1, days: m.days, ...(m.leapDays ? { leapDays: m.leapDays } : {}) })) },
+    days: { values: d.week.map((name, i) => ({ name, abbreviation: abbr(name), ordinal: i + 1 })),
+      daysPerYear: cal.daysPerYear, hoursPerDay: d.hours, minutesPerHour: d.minutes, secondsPerMinute: 60 },
+    seasons: { values: d.seasons.map((s, i) => {
+      const next = starts.filter(x => x > starts[i]).sort((a, b) => a - b)[0] ?? Math.min(...starts);
+      return { name: s.name, monthStart: null, monthEnd: null, dayStart: starts[i], dayEnd: next - 1 || cal.daysPerLeapYear };
+    }) }
+  };
+}
+const currentConfig = () => (importedNow ? importedConfig(importedNow) : buildConfig(calendarDef()));
+
 const ordinal = n => {
   const s = ["th", "st", "nd", "rd"], v = n % 100;
   return `${n}${s[(v - 20) % 10] || s[v] || s[0]}`;
@@ -73,25 +108,37 @@ const ordinal = n => {
 
 /** Date parts for the current definition: { weekday, D, d, month, year, yearText, season, week }. */
 export function dateParts(calendar = game.time.calendar, components = game.time.components) {
-  const def = calendarDef();
   const c = components ?? {};
   const d = (c.dayOfMonth ?? 0) + 1;
   const y = (c.year ?? 0) + (calendar?.years?.yearZero ?? 0);
+  if ( importedNow ) {
+    const { data } = importedNow, week = data.week.length;
+    return { weekday: data.week[c.dayOfWeek ?? 0] ?? "", d, D: ordinal(d), month: data.months[c.month ?? 0]?.name ?? "", monthIndex: c.month ?? 0, y,
+      yearText: yearText(y), season: data.seasons[c.season]?.name ?? "", seasonIndex: c.season ?? null, week: Math.floor((d - 1) / week) + 1 };
+  }
+  const def = calendarDef();
   return {
     weekday: def.days[((c.dayOfWeek ?? 0) % DAYS_PER_WEEK + DAYS_PER_WEEK) % DAYS_PER_WEEK],
     d, D: ordinal(d), month: def.months[c.month ?? 0] ?? "", monthIndex: c.month ?? 0, y,
-    yearText: String(def.yearFormat || "Year {y}").replace("{y}", y),
+    yearText: yearText(y),
     season: def.seasons[Math.floor((c.month ?? 0) / 3)] ?? "", seasonIndex: Math.floor((c.month ?? 0) / 3),
     week: Math.floor((d - 1) / DAYS_PER_WEEK) + 1
   };
 }
 
+/** A year number as this calendar writes it. */
+export const yearText = y => String((importedNow ? importedNow.data.yearFormat : calendarDef().yearFormat) || "Year {y}").replace("{y}", y);
+export const calendarName = () => importedNow?.data.name ?? calendarDef().name;
+
 /** Is the world calendar this one? Chosen in dnd5e's settings, and not replaced since by a module such as Simple Timekeeping. */
-export const isActive = () => game.settings.get("dnd5e", "calendar") === CAL_KEY
+export const inUse = () => game.settings.get("dnd5e", "calendar") === CAL_KEY
   && CONFIG.time.worldCalendarConfig === CONFIG.DND5E.calendar.calendars.find(c => c.value === CAL_KEY)?.config;
+export const isActive = () => !importedNow && inUse();
+export const isImported = () => !!importedNow && inUse();
 
 /** True in the season marked as winter (the Atlas uses it for winter weather), or null if this calendar isn't in use. */
 export function isWinter() {
+  if ( isImported() ) return importedNow.data.winterSeason >= 0 ? game.time.components?.season === importedNow.data.winterSeason : null;
   if ( !isActive() ) return null;
   return dateParts().seasonIndex === calendarDef().winterSeason;
 }
@@ -103,7 +150,8 @@ export function holidaysIn(month) {
 }
 
 /** The next days of note from today, with days until each: [{ name, note, month, day, inDays }]. */
-export function upcoming(limit = 3) {
+export function upcoming(limit = 3, secrets = game.user.isGM) {
+  if ( isImported() ) return importedNow.upcoming(Math.floor(game.time.worldTime / importedNow.secondsPerDay), limit, e => secrets || !e.gm);
   const c = game.time.components ?? {};
   const todayIndex = (c.month ?? 0) * DAYS_PER_MONTH + (c.dayOfMonth ?? 0);
   const year = DAYS_PER_MONTH * MONTHS;
@@ -186,6 +234,29 @@ function registerSetting() {
 /** Build the subclass on dnd5e's calendar class so its HUD, rests and formatters keep working. */
 function calendarClass(Base) {
   return class CampaignCalendar extends Base {
+    /* An imported calendar has its own leap years, weeks and seasons, so Foundry's sums are replaced for it. */
+    isLeapYear(year) { return importedNow ? importedNow.isLeap(year + importedNow.data.yearZero) : super.isLeapYear(year); }
+    countLeapYears(year) {
+      if ( !importedNow ) return super.countLeapYears(year);
+      return importedNow.leapsUntil(year + importedNow.data.yearZero) - importedNow.leapsUntil(importedNow.data.yearZero);
+    }
+    componentsToTime(components) {
+      if ( !importedNow ) return super.componentsToTime(components);
+      const { minutesPerHour, secondsPerMinute } = this.days;
+      const days = importedNow.dayOf(importedNow.yearStart((components.year ?? 0) + importedNow.data.yearZero)) + (components.day ?? 0);
+      return (days * importedNow.secondsPerDay) + ((((components.hour ?? 0) * minutesPerHour) + (components.minute ?? 0)) * secondsPerMinute) + (components.second ?? 0);
+    }
+    _decomposeTimeYears(time) {
+      if ( !importedNow ) return super._decomposeTimeYears(time);
+      const p = importedNow.parts(importedNow.epochAt(Math.floor(time / importedNow.secondsPerDay)));
+      return { year: p.year - importedNow.data.yearZero, leapYear: p.leap, second: time - (importedNow.dayOf(importedNow.yearStart(p.year)) * importedNow.secondsPerDay) };
+    }
+    timeToComponents(time = 0) {
+      const c = super.timeToComponents(time);
+      if ( !importedNow ) return c;
+      const p = importedNow.parts(importedNow.epochAt(Math.floor(time / importedNow.secondsPerDay)));
+      return { ...c, dayOfWeek: p.weekday, season: p.season ?? undefined };
+    }
     static formatMonthDay(calendar, components) {
       const p = dateParts(calendar, components);
       return `${p.D} of ${p.month}`;
@@ -196,6 +267,10 @@ function calendarClass(Base) {
     }
     static formatApproximateDate(calendar, components) {
       const p = dateParts(calendar, components);
+      if ( importedNow ) {
+        const part = (p.d - 1) / importedNow.monthDays(p.monthIndex, components.leapYear);
+        return `${part < 1 / 3 ? "Early" : part < 2 / 3 ? "Mid" : "Late"} ${p.month}${p.season ? `, ${p.season.toLowerCase()}` : ""}`;
+      }
       return `${["Early", "Early", "Late", "Late"][p.week - 1]} ${p.month}, ${p.season.toLowerCase()}`;
     }
   };
@@ -207,8 +282,8 @@ let CampaignCalendarClass = null;
 Hooks.on("dnd5e.setupCalendar", () => {
   registerSetting();
   CampaignCalendarClass = calendarClass(CONFIG.time.worldCalendarClass);
-  const def = calendarDef();
-  const entry = { value: CAL_KEY, label: "Campaign Calendar (12 × 4 weeks)", config: buildConfig(def), class: CampaignCalendarClass };
+  readImported();
+  const entry = { value: CAL_KEY, label: importedNow ? `${importedNow.data.name} (imported)` : "Campaign Calendar (12 × 4 weeks)", config: currentConfig(), class: CampaignCalendarClass };
   const list = CONFIG.DND5E.calendar.calendars;
   const i = list.findIndex(c => c.value === CAL_KEY);
   if ( i >= 0 ) list[i] = entry; else list.push(entry);
@@ -218,9 +293,11 @@ Hooks.once("init", () => registerSetting());
 
 /** Rebuild the world calendar from the setting without a reload (every client, on change). */
 export function applyLive() {
-  if ( !game.ready || !isActive() || !CampaignCalendarClass ) return;
+  const using = inUse();
+  readImported();
+  if ( !game.ready || !using || !CampaignCalendarClass ) return;
   const entry = CONFIG.DND5E.calendar.calendars.find(c => c.value === CAL_KEY);
-  const config = buildConfig(calendarDef());
+  const config = currentConfig();
   if ( entry ) entry.config = config;
   CONFIG.time.worldCalendarConfig = config;
   CONFIG.time.worldCalendarClass = CampaignCalendarClass;
@@ -229,18 +306,25 @@ export function applyLive() {
 }
 
 /** Save a definition (GM). The year typed is the current in-world year; yearZero is derived from it. */
-export async function saveDef(def) {
+export async function saveDef(def, worldYear = game.time.components?.year ?? 0) {
   if ( !game.user.isGM ) return;
-  const worldYear = game.time.components?.year ?? 0;
   const clean = { ...def, yearZero: Math.round(Number(def.year) || 1) - worldYear };
+  delete clean.imported;
   await game.settings.set(ID, "calendar", clean);
+}
+
+/** Save an imported calendar (GM). The standard calendar's names stay in the setting, for going back to it. */
+export async function saveImported(data) {
+  if ( !game.user.isGM ) return;
+  const { imported: old, ...rest } = game.settings.get(ID, "calendar") ?? {};
+  await game.settings.set(ID, "calendar", { ...rest, imported: data });
 }
 
 /** Make this the world calendar (GM): dnd5e reads its setting at startup, so everyone reloads. */
 export async function activate() {
   if ( !game.user.isGM ) return;
   const def = calendarDef();
-  if ( !Number.isFinite(Number(game.settings.get(ID, "calendar")?.yearZero)) ) await saveDef(def);
+  if ( !importedNow && !Number.isFinite(Number(game.settings.get(ID, "calendar")?.yearZero)) ) await saveDef(def);
   await game.settings.set("dnd5e", "calendar", CAL_KEY);
   const cfg = foundry.utils.deepClone(game.settings.get("dnd5e", "calendarConfig") ?? {});
   try { await game.settings.set("dnd5e", "calendarConfig", { ...cfg, enabled: true }); } catch(err) { /* older dnd5e */ }

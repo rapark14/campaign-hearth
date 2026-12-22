@@ -689,7 +689,7 @@ export class Hearth extends ApplicationV2 {
     });
     if ( running && !shown.some(x => x.n === running.n) ) out.push("");
     return `<div class="hh-chron"><header class="hh-chron-head"><h2>The chronicle</h2>
-      <p class="hh-muted">${shown.length} session${shown.length === 1 ? "" : "s"}${Cal.isActive() ? `, on the ${esc(Cal.calendarDef().name)}` : ""}. Click one to read it.</p></header>
+      <p class="hh-muted">${shown.length} session${shown.length === 1 ? "" : "s"}${Cal.inUse() ? `, on the ${esc(Cal.calendarName().replace(/^the /i, ""))}` : ""}. Click one to read it.</p></header>
       <div class="hh-chron-line">${out.join("")}</div></div>`;
   }
 
@@ -810,33 +810,39 @@ export class Hearth extends ApplicationV2 {
     </div>`;
   }
 
-  /** The calendar panel when the world uses a calendar other than the campaign's. */
+  /** The calendar panel for a calendar imported from a file, or when the world uses one that isn't the campaign's. */
   #worldCalendar() {
+    const GM = gmView(), short = s => (s.length > 160 ? `${s.slice(0, 157).replace(/\s+\S*$/, "")}…` : s);
     const view = World.month(this.calOffset ?? 0), now = World.month();
     const today = World.dayIndex(), viewingNow = view.first === now.first;
-    const days = World.weekdays(), moons = World.moons();
+    const days = World.weekdays(), moons = World.moons(GM);
     const cells = Array.from({ length: view.days }, (_, i) => {
       const day = view.first + i;
       const ph = moons.map(mo => ({ mo, ...World.moonPhase(mo, day) })).filter(x => x.full || x.new);
-      const tip = [day === today ? "Today" : "", ...ph.map(x => `${x.mo.name}: ${x.full ? "full" : "new"}`)].filter(Boolean).join(" · ");
+      const ev = World.events(day, GM);
+      const tip = [day === today ? "Today" : "", ...ev.map(x => `${x.name}${x.gm ? " (GM only)" : ""}${x.note ? `: ${short(x.note)}` : ""}`),
+        ...ph.map(x => `${x.mo.name}: ${x.full ? "full" : "new"}`)].filter(Boolean).join(" · ");
       const moonIcons = ph.length ? `<em class="hh-day-moons">${ph.map(x => Cal.moonSVG(x.f, x.mo.color, 10)).join("")}</em>` : "";
-      return `<div class="hh-day ${day === today ? "hh-today" : day < today ? "hh-past" : ""}" ${tip ? `title="${esc(tip)}"` : ""}><span>${i + 1}</span>${moonIcons}</div>`;
+      return `<div class="hh-day ${day === today ? "hh-today" : day < today ? "hh-past" : ""} ${ev.length ? "hh-hol" : ""}" ${tip ? `title="${esc(tip)}"` : ""}><span>${i + 1}</span>${ev.length ? `<i class="fa-solid ${ev.every(x => x.gm) ? "fa-eye-slash" : "fa-star"}"></i>` : ""}${moonIcons}</div>`;
     }).join("");
     const sky = moons.map(mo => {
       const p = World.moonPhase(mo, today), toFull = World.daysToFull(mo, today);
       return `<li title="${esc(mo.name)}: ${esc(p.name.toLowerCase())}, ${p.lit}% lit">${Cal.moonSVG(p.f, mo.color, 22)}
-        <span><b>${esc(mo.name)}</b><small>${esc(p.name)}${toFull === 0 ? "" : ` · full ${toFull === 1 ? "tomorrow" : `in ${toFull} days`}`}</small></span></li>`;
+        <span><b>${esc(mo.name)}</b><small>${esc(p.name)}${!toFull ? "" : ` · full ${toFull === 1 ? "tomorrow" : `in ${toFull} days`}`}</small></span></li>`;
     }).join("");
-    const months = World.monthsOfYear(view);
+    const months = World.monthsOfYear(view), note = World.monthNote(view);
+    const soon = (Cal.isImported() ? Cal.upcoming(3, GM) : []).map(h => `<li title="${esc(short(h.note))}"><i class="fa-solid ${h.gm ? "fa-eye-slash" : "fa-star"}"></i><span><b>${esc(h.name)}</b> <small>${esc(Cal.imported().data.months[h.month - 1].name)} ${h.day}</small></span>
+      <em>${h.inDays === 0 ? "today" : h.inDays === 1 ? "tomorrow" : `in ${h.inDays} days`}</em></li>`).join("");
     const ribbon = months.map(x => `<span class="hh-rib ${x.season ? `hh-s${x.season.tone}` : "hh-rib-plain"} ${x.first === now.first ? "hh-rib-now" : ""} ${x.first === view.first ? "hh-rib-view" : ""}"
       title="${esc(x.name)}${x.season ? ` (${esc(x.season.name)})` : ""}">${x.first === now.first ? `<b style="left:${Math.round(((today - now.first + 0.5) / now.days) * 100)}%"></b>` : ""}</span>`).join("");
     return `<div class="hh-cal">
       <div class="hh-cal-head">
         <button type="button" class="hh-nav" data-act="cal-move" data-d="-1" title="Previous month"><i class="fa-solid fa-chevron-left"></i></button>
         <div class="hh-cal-title"><h3>${esc(view.name)}</h3>
-          <div class="hh-muted">${view.season ? `${esc(view.season.name)} · ` : ""}${view.year + World.yearShift()}</div></div>
+          <div class="hh-muted">${view.season ? `${esc(view.season.name)} · ` : ""}${esc(World.yearLabel(view.year))}</div></div>
         <button type="button" class="hh-nav" data-act="cal-move" data-d="1" title="Next month"><i class="fa-solid fa-chevron-right"></i></button>
       </div>
+      ${note ? `<p class="hh-cal-note">${esc(note)}</p>` : ""}
       <div class="hh-cal-grid hh-season-${view.season?.tone ?? 0}" style="grid-template-columns:repeat(${days.length || 7}, 1fr)">
         ${days.map(n => `<div class="hh-dow" title="${esc(n)}">${esc(n.slice(0, 3))}</div>`).join("")}
         ${"<div></div>".repeat(World.blanksBefore(view))}${cells}
@@ -844,6 +850,8 @@ export class Hearth extends ApplicationV2 {
       <div class="hh-ribbon" style="grid-template-columns:${months.map(x => `minmax(3px, ${x.days}fr)`).join(" ")}" title="The year">${ribbon}</div>
       ${sky ? `<ul class="hh-sky" title="Tonight's sky">${sky}</ul>` : ""}
       ${!viewingNow ? `<button type="button" class="hh-more" data-act="cal-today">Back to today</button>` : ""}
+      ${soon ? `<ul class="hh-soon">${soon}</ul>` : ""}
+      ${GM && Cal.isImported() ? `<button type="button" class="hh-more" data-act="calendar-edit"><i class="fa-solid fa-pen"></i> Edit the calendar</button>` : ""}
     </div>`;
   }
 
@@ -1308,10 +1316,10 @@ Hooks.once("init", () => {
     scope: "world", config: true, type: Boolean, default: true, onChange: applyHold });
   // When the GM last let the players in (ms); 0 while they are being held.
   game.settings.register(ID, "releasedAt", { scope: "world", config: false, type: Number, default: 0, onChange: applyHold });
-  game.settings.registerMenu(ID, "calendarMenu", { name: "Campaign calendar", label: "Edit the calendar", hint: "Name the 12 months, 4 seasons and 7 weekdays, set the year, add days of note, and make it the world calendar.",
+  game.settings.registerMenu(ID, "calendarMenu", { name: "Campaign calendar", label: "Edit the calendar", hint: "Name the 12 months, 4 seasons and 7 weekdays, set the year, add days of note, and make it the world calendar. Or import a calendar from Fantasy-Calendar.",
     icon: "fa-solid fa-calendar-days", type: CalendarEditor, restricted: true });
   game.keybindings.register(ID, "open", { name: "Open the Hearth", editable: [], onDown: () => { Hearth.open(); return true; } });
-  game.modules.get(ID).api = { open: () => Hearth.open(), showEveryone, letPlayersIn, playersHeld, beginSession, calendar: { def: Cal.calendarDef, today: () => (Cal.isActive() ? Cal.dateParts() : null), isActive: Cal.isActive, isWinter: Cal.isWinter,
+  game.modules.get(ID).api = { open: () => Hearth.open(), showEveryone, letPlayersIn, playersHeld, beginSession, calendar: { def: Cal.calendarDef, today: () => (Cal.inUse() ? Cal.dateParts() : null), isActive: Cal.inUse, isImported: Cal.isImported, isWinter: Cal.isWinter,
       upcoming: Cal.upcoming, edit: () => CalendarEditor.open() },
     sessions: () => sessions().map(s => ({ n: s.n, title: s.title, date: s.date, pageId: s.page.id, revealed: s.revealed, location: s.location })),
     endSession, location: locationText, setLocation: async text => { const before = locationText(); await setState({ location: String(text ?? "").trim() }); Log.locationChanged(before, locationText()); },

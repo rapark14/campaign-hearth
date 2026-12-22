@@ -3,7 +3,8 @@
  *
  * The campaign calendar (calendar.mjs) is optional. When the world runs on another one (dnd5e's Harptos or Greyhawk, or
  * Simple Timekeeping's), the Hearth reads game.time.calendar as it is: its months, weeks, leap days and seasons. Nothing
- * here registers, edits or switches a calendar.
+ * here registers, edits or switches a calendar. A calendar imported from a file is read this way too, and adds its moons
+ * and events.
  */
 import * as Cal from "./calendar.mjs";
 
@@ -14,7 +15,7 @@ const mod = (a, n) => ((a % n) + n) % n;
 
 /** Simple Timekeeping's settings while it is active, or null. */
 function timekeeping() {
-  if ( !game.modules.get(TIMEKEEPING)?.active ) return null;
+  if ( !game.modules.get(TIMEKEEPING)?.active || Cal.isImported() ) return null;
   try { return game.settings.get(TIMEKEEPING, "configuration") ?? {}; } catch(err) { return {}; }
 }
 
@@ -52,9 +53,10 @@ export const dateText = (t = game.time.worldTime) => text(t, "formatMonthDayYear
 export const monthDayText = (t = game.time.worldTime) => text(t, "formatMonthDay", { year: false });
 /** The year on its own, as people write it. */
 export function yearText(t = game.time.worldTime) {
-  const y = (cal().timeToComponents(t).year ?? 0) + yearShift();
-  return Cal.isActive() ? String(Cal.calendarDef().yearFormat || "Year {y}").replace("{y}", y) : String(y);
+  return yearLabel(cal().timeToComponents(t).year ?? 0);
 }
+/** The same for a year as Foundry stores it. */
+export const yearLabel = year => (Cal.inUse() ? Cal.yearText(year + yearShift()) : String(year + yearShift()));
 
 /* ---------- seasons ---------- */
 
@@ -134,7 +136,13 @@ export function timeOf({ year, month: index, day = 1, hour = 0, minute = 0 }) {
   return d * secondsPerDay() + ((Math.round(Number(hour) || 0) * minutesPerHour) + Math.round(Number(minute) || 0)) * secondsPerMinute;
 }
 
-/* ---------- Simple Timekeeping's weather and moons ---------- */
+/* ---------- an imported calendar's events ---------- */
+
+/** What happens on a day (GM-only events only with `secrets`). Other calendars have no events here. */
+export const events = (day, secrets) => (Cal.isImported() ? Cal.imported().eventsOn(day).filter(e => secrets || !e.gm) : []);
+export const monthNote = m => (Cal.isImported() ? Cal.imported().data.months[m.index]?.note ?? "" : "");
+
+/* ---------- moons (an imported calendar's, or Simple Timekeeping's) and weather ---------- */
 
 /** The weather on Simple Timekeeping's clock, or null. */
 export function weather() {
@@ -142,8 +150,9 @@ export function weather() {
   return label ? { text: loc(label) } : null;
 }
 
-/** Simple Timekeeping's moons: the GM's own, or the calendar's. Foundry's own calendars have none. */
-export function moons() {
+/** An imported calendar's moons, or Simple Timekeeping's: the GM's own, or the calendar's. Foundry's own calendars have none. */
+export function moons(secrets = game.user.isGM) {
+  if ( Cal.isImported() ) return Cal.imported().data.moons.filter(m => secrets || !m.gm);
   const cfg = timekeeping();
   if ( !cfg ) return [];
   let list = CONFIG.time.worldCalendarConfig?.moons?.values;
@@ -158,13 +167,15 @@ const phase = (moon, day) => Math.floor(mod(day + moon.offset, moon.cycle) / (mo
 
 /** As Cal.moonPhase, on Simple Timekeeping's eighths. full and new are true on the first day of that phase. */
 export function moonPhase(moon, day) {
+  if ( Cal.isImported() ) return Cal.imported().moonPhase(moon, day);
   const f = (mod(day + moon.offset, moon.cycle) / moon.cycle + 0.5) % 1;
   const i = phase(moon, day), first = i !== phase(moon, day - 1);
   return { f, name: PHASES[i], full: i === 4 && first, new: i === 0 && first, lit: Math.round(((1 + Math.cos(2 * Math.PI * f)) / 2) * 100) };
 }
 
-/** Days until a moon is next full (0 while it is). */
+/** Days until a moon is next full (0 while it is, null if it never is). */
 export function daysToFull(moon, day) {
+  if ( Cal.isImported() ) return Cal.imported().daysToFull(moon, day);
   for ( let n = 0; n <= moon.cycle; n++ ) if ( phase(moon, day + n) === 4 ) return n;
   return 0;
 }

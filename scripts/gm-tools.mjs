@@ -7,6 +7,7 @@
 
 import * as Cal from "./calendar.mjs";
 import * as World from "./world-calendar.mjs";
+import { CalendarEditor, importCalendar, pickFile } from "./calendar-editor.mjs";
 
 const ID = "campaign-hearth";
 const { ApplicationV2, DialogV2 } = foundry.applications.api;
@@ -167,9 +168,16 @@ export async function firstRun() {
     <div class="form-group"><label class="checkbox"><input type="checkbox" name="use" ${chosen ? "" : "checked"}> Use the campaign calendar as this world's calendar (12 months of 28 days, 4 seasons; reloads everyone)</label></div>
     ${chosen ? `<p class="hint">This world already has a calendar, and the Hearth reads it as it is. Tick the box only to replace it.</p>` : ""}
   </div>`;
+  let picked = null;
   const data = await DialogV2.prompt({ classes: ["cui-app", "cui-dialog"], window: { title: `Set up the Hearth: ${game.world.title}`, icon: "fa-solid fa-fire" }, position: { width: 560 }, content, rejectClose: false,
-    ok: { label: "Save", icon: "fa-solid fa-check", callback: (event, button) => new foundry.applications.ux.FormDataExtended(button.form).object } });
+    ok: { label: "Save", icon: "fa-solid fa-check", callback: (event, button) => new foundry.applications.ux.FormDataExtended(button.form).object },
+    buttons: [{ action: "import", label: "Import from Fantasy-Calendar", icon: "fa-solid fa-file-import", callback: () => { picked = pickFile(); return "import"; } }] });
   await ctx.setState({ setupDone: true });
+  if ( data === "import" ) {
+    // Changed their mind, or the file couldn't be used: the editor has the same button.
+    if ( !(await importCalendar(await picked)) ) CalendarEditor.open();
+    return;
+  }
   if ( !data ) return;
   const moons = String(data.moons ?? "").split(",").map(s => s.trim()).filter(Boolean).map((s, i) => {
     const [name, cycle] = s.split(":").map(x => x.trim());

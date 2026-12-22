@@ -34,7 +34,17 @@ The campaign's own calendar: **12 months of 4 weeks** (7-day weeks, so 28-day mo
 - Seasons (chosen 15 Nov): **Blooming** (spring), **Highsun** (summer), **Reaping** (autumn), **Longnight** (winter; gets winter weather). Months: Thawmoon, Seedtide, Bloomfall; Sunreach, Dustwind, Emberdusk; Goldfall, Leaffall, Mistwane; Frostfang, Hollowmoon, Wolfmoon. Weekdays Sunsday to Spiritsday; four festivals; the campaign is in Year 32.
 - Dates read like "7th of Thawmoon, Year 32"; dnd5e's approximate format reads "Early Thawmoon, blooming".
 - The **Calendar panel** shows the month as a 4 × 7 grid with today lit in the season's colour, days of note starred (hover for the note), a year ribbon coloured by season with a marker for today, the next three days of note, and arrows to look at other months.
-- The calendar is stored in the world setting `campaign-hearth.calendar`. Module API: `api.calendar.def()`, `today()`, `isActive()`, `isWinter()`, `upcoming(n)`, `edit()`.
+- The calendar is stored in the world setting `campaign-hearth.calendar`. Module API: `api.calendar.def()`, `today()`, `isActive()`, `isWinter()`, `upcoming(n)`, `edit()`, and since 0.10.0 `isImported()`. `isActive()` is true for an imported calendar too.
+
+## Importing a calendar (0.10.0)
+**Import a file** in the calendar editor (or **Import from Fantasy-Calendar** in a new world's setup) reads the JSON file Fantasy-Calendar's Export makes and uses it as the campaign's calendar, with its real month lengths.
+
+- It brings in the months, weekdays, seasons (they can start mid-month), leap years, moons, how years are written, and the events. A window shows what was found, and what couldn't be matched, before anything changes.
+- **Events** keep their own rules: every year, every few years, one date, a day of a season, a weekday, a moon phase, several days long. Events that depend on chance, on weeks of the year or on other events are left out, and named.
+- **Hidden events** (hidden in the file, or in a hidden category) are left out unless you tick the box. Then only the GM sees them, marked with a crossed-out eye. They are stored in a world setting, which a determined player could read with browser tools.
+- **The date** stays where the world clock is, read as the year you give. Tick "Also set today's date" to move the clock to the file's date (ticked already in a world whose clock hasn't moved). Weekdays and moons match the file either way.
+- Afterwards the editor shows the imported calendar: rename things, move seasons, add yearly days or single dates, mark days GM only. Month lengths come from the file; to change them, change the file and import it again. **Standard calendar** goes back to 12 months of 28 days.
+- Not copied: weather, clock faces, cycles, eras other than the current one's wording, and months that only come in some years (they are counted every year, and the window says so).
 
 ## Other calendars
 The campaign calendar is optional. If the world uses another one (dnd5e's Harptos or Greyhawk, or a Simple Timekeeping calendar), the Hearth reads it as it is and never changes it: the Calendar panel, the chronicle, the log and **Set the date** follow its months, weeks, leap days and seasons.
