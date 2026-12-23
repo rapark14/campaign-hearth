@@ -135,6 +135,17 @@ export async function start({ n, title = "" }) {
   return { n, title, startedTs: Date.now(), worldStart: game.time.worldTime, location: snap.location };
 }
 
+/** Carry on with the log of a session that was ended, or start one if it had none. Returns the `live` record. */
+export async function resume({ n, title = "" }) {
+  const f = logPage(n)?.flags?.[ID];
+  if ( !f?.start ) return start({ n, title });
+  loadedFor = null; // read the saved events again
+  lastDay = dayNo(game.time.worldTime);
+  hpCache.clear();
+  for ( const a of ctx.party() ) hpCache.set(a.uuid, Number(a.system?.attributes?.hp?.value) || 0);
+  return { n, title, startedTs: f.start.ts ?? Date.now(), worldStart: f.start.t, location: f.start.location ?? "" };
+}
+
 /** Close the log: final snapshot, Markdown into the journal page and the session-logs folder. Returns { md, path }. */
 export async function end({ notes = "" } = {}) {
   const l = live();

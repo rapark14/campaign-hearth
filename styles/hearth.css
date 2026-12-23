@@ -77,7 +77,7 @@
     linear-gradient(to bottom, transparent 50%, rgba(15, 12, 9, 0.85) 100%);
 }
 .campaign-hearth .hh-root[data-orient="landscape"] .hh-title,
-.campaign-hearth .hh-root[data-orient="landscape"] .hh-art-btn { z-index: 2; }
+.campaign-hearth .hh-root[data-orient="landscape"] .hh-art-btns { z-index: 2; }
 .campaign-hearth .hh-root[data-orient="landscape"] .hh-title { position: absolute; left: 0; bottom: 0; width: 36%; min-width: 340px; }
 .campaign-hearth .hh-root[data-orient="landscape"] .hh-board { position: relative; z-index: 2; }
 
@@ -94,7 +94,7 @@
 .campaign-hearth .hh-meta span { display: inline-flex; align-items: center; gap: 7px; }
 .campaign-hearth .hh-meta i { color: var(--hh-brass); }
 .campaign-hearth .hh-art-btn {
-  position: absolute; top: 16px; left: 16px; padding: 6px 11px; border-radius: 999px; font-size: 12px; color: var(--hh-text);
+  padding: 6px 11px; border-radius: 999px; font-size: 12px; color: var(--hh-text);
   background: rgba(0, 0, 0, 0.45); border: 1px solid var(--hh-line-strong); opacity: 0; transition: opacity 0.2s;
   display: inline-flex; gap: 6px; align-items: center;
 }
@@ -293,6 +293,15 @@
 
 /* ----- art dialog ----- */
 .campaign-hearth-dialog .hh-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; max-height: 60vh; overflow-y: auto; margin-top: 8px; }
+.campaign-hearth-dialog .hh-tile { position: relative; display: grid; }
+.campaign-hearth-dialog .hh-gal-x { all: unset; cursor: pointer; position: absolute; top: 6px; right: 6px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 12px;
+  color: #fff; background: rgba(0, 0, 0, 0.7); opacity: 0.55; }
+.campaign-hearth-dialog .hh-tile:hover .hh-gal-x, .campaign-hearth-dialog .hh-gal-x:focus-visible { opacity: 1; }
+.campaign-hearth-dialog .hh-gal-x:hover, .campaign-hearth-dialog .hh-gal-x:focus-visible { background: #a3372b; }
+.campaign-hearth-dialog .hh-gone { margin-top: 10px; }
+.campaign-hearth-dialog .hh-gone summary { cursor: pointer; }
+.campaign-hearth-dialog .hh-gone .hh-gal { opacity: 0.5; }
+.campaign-hearth-dialog .hh-gone .hh-gal-x:hover { background: #4d7a35; }
 .campaign-hearth-dialog .hh-gal { all: unset; cursor: pointer; aspect-ratio: 3 / 4; border-radius: 6px; overflow: hidden; border: 2px solid transparent; background: #000; }
 .campaign-hearth-dialog .hh-gal img { width: 100%; height: 100%; object-fit: cover; border: 0; display: block; }
 .campaign-hearth-dialog .hh-gal:hover { border-color: color-mix(in srgb, var(--ui-accent, #c9a45c) 60%, transparent); }
@@ -474,12 +483,39 @@
 
 /* ----- 0.6.0: GM tools ----- */
 .campaign-hearth .hh-art-btn { opacity: 0.85; }
+.campaign-hearth .hh-art-btns { position: absolute; top: 16px; left: 16px; display: flex; gap: 6px; }
+
+/* ----- 0.11.0: a picture the GM has placed (art-fit.mjs works out --fit-pos and --fit-size) ----- */
+.campaign-hearth .hh-root .hh-art-img.hh-fit { inset: 0; background: none; overflow: hidden; }
+.campaign-hearth .hh-art-img.hh-fit::after { content: ""; position: absolute; inset: 0; background: var(--art) var(--fit-pos) / var(--fit-size) no-repeat; }
+.campaign-hearth .hh-art-img.hh-gap { animation: none; }
+.campaign-hearth .hh-art-img.hh-gap::before { content: ""; position: absolute; inset: -40px; background: var(--art) center / cover no-repeat; filter: blur(24px) brightness(0.5); }
+.campaign-hearth .hh-root[data-title="top"] .hh-title { top: 0; bottom: auto; padding: 64px 44px 0; }
+.campaign-hearth .hh-root[data-title="top"] .hh-art-shade { background:
+  linear-gradient(to right, transparent 62%, color-mix(in srgb, var(--hh-page) 70%, transparent) 90%, var(--hh-page) 100%),
+  linear-gradient(to top, rgba(15, 12, 9, 0.35) 0%, transparent 22%, transparent 55%, rgba(15, 12, 9, 0.8) 100%); }
+.campaign-hearth .hh-root[data-title="top"][data-orient="landscape"] .hh-art-shade { background:
+  linear-gradient(to right, rgba(15, 12, 9, 0.15) 0%, rgba(15, 12, 9, 0.2) 30%, rgba(15, 12, 9, 0.78) 48%, rgba(15, 12, 9, 0.9) 100%),
+  linear-gradient(to top, transparent 50%, rgba(15, 12, 9, 0.85) 100%); }
+/* While adjusting, the board stays in view but lets the mouse through to the picture. */
+.campaign-hearth .hh-fitting .hh-art-img { animation: none; cursor: grab; touch-action: none; }
+.campaign-hearth .hh-fitting .hh-art-img:active { cursor: grabbing; }
+.campaign-hearth .hh-fitting .hh-title, .campaign-hearth .hh-fitting .hh-board, .campaign-hearth .hh-fitting .hh-board * { pointer-events: none; }
+.campaign-hearth .hh-fitting .hh-board { opacity: 0.6; }
+.campaign-hearth .hh-fit-tools { position: absolute; top: 16px; left: 16px; z-index: 4; width: 270px; padding: 12px 14px; display: grid; gap: 8px; border-radius: 10px;
+  background: rgba(15, 12, 9, 0.88); border: 1px solid var(--hh-line-strong); color: var(--hh-text); }
+.campaign-hearth .hh-root[data-title="top"] .hh-fit-tools { top: auto; bottom: 16px; }
+.campaign-hearth .hh-fit-tools p { margin: 0; color: var(--hh-muted); }
+.campaign-hearth .hh-fit-tools label { display: grid; grid-template-columns: 4.5em 1fr; align-items: center; }
+.campaign-hearth .hh-fit-tools div { display: flex; gap: 6px; }
+.campaign-hearth .hh-fit-tools div button { flex: 1; }
 .campaign-hearth .hh-art-img.hh-noart { background: radial-gradient(ellipse at 30% 30%, #3a2a1c 0%, #1a130d 55%, #0b0806 100%); }
 .campaign-hearth .hh-art.hh-drop::after { content: "Drop to use this image"; position: absolute; inset: 12px; display: flex; align-items: center; justify-content: center;
   border: 2px dashed var(--hh-line-strong); border-radius: 12px; background: rgba(0, 0, 0, 0.5); color: var(--hh-text); font-size: 18px; z-index: 3; }
 .campaign-hearth .hh-preview { margin: 0 16px 8px; padding: 6px 12px; border-radius: 8px; border: 1px dashed var(--hh-line-strong); display: flex; align-items: center; gap: 8px; }
 .campaign-hearth .hh-recap-tools { margin-top: 10px; display: flex; gap: 6px; }
-.campaign-hearth .hh-draft p { font-style: italic; opacity: 0.9; }
+.campaign-hearth .hh-coming { border-style: dashed; }
+.campaign-hearth .hh-coming-note { margin: 0 0 8px; text-align: center; color: var(--hh-muted); }
 .campaign-hearth-window .hh-wx-editor { padding: 10px 14px; display: flex; flex-direction: column; gap: 8px; height: 100%; }
 .campaign-hearth-window .hh-tabs { display: flex; gap: 4px; }
 .campaign-hearth-window .hh-tab { width: auto; flex: 1; }

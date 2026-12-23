@@ -14,6 +14,7 @@ const SOCKET = `module.${ID}`;
 const DEFAULT_ART = "";
 import * as Cal from "./calendar.mjs";
 import * as World from "./world-calendar.mjs";
+import * as Fit from "./art-fit.mjs";
 import { CalendarEditor } from "./calendar-editor.mjs";
 import * as Log from "./session-log.mjs";
 import * as Tools from "./gm-tools.mjs";
@@ -56,6 +57,10 @@ async function setState(patch) {
   if ( !game.user.isGM ) return;
   await game.settings.set(ID, "state", { ...state(), ...patch });
 }
+/** How the GM placed a picture (see art-fit.mjs), or null to let the Hearth place it. Kept in a list, as paths hold dots. */
+const savedFit = path => { const f = (state().artFit ?? []).find(x => x.path === path); return f ? Fit.clean(f) : null; };
+/** Pictures' own sizes, once loaded: { w, h } by url. */
+const artSizes = new Map();
 const panelShown = key => state().panels?.[key] !== false;
 
 function todayText() {
@@ -277,6 +282,44 @@ function isRevealed(page) {
   return d === OWN.INHERIT || d >= OWN.OBSERVER;
 }
 
+const currentN = () => Math.max(Number(state().session) || 0, sessions().at(-1)?.n ?? 0);
+
+/** The recap file of session n - 1, kept a few seconds because the board redraws often. */
+let recapFile = { n: 0, at: 0, md: null };
+async function readRecapFile(n) {
+  if ( n < 2 ) return null;
+  if ( recapFile.n !== n || Date.now() - recapFile.at > 15000 ) recapFile = { n, at: Date.now(), md: await Log.readFile(Log.recapFile(n - 1)) };
+  return recapFile.md;
+}
+
+/**
+ * What session n will open with, before it's begun: the GM's draft, and the recap written outside Foundry (e.g. in Obsidian)
+ * as "Session N - Recap.md" in the session-logs folder for whatever the draft leaves blank.
+ * { n, title, text, location, md, draft, file }, or null when there's neither. `md` says the text is Markdown.
+ */
+async function upcoming(n) {
+  const draft = Tools.draftFor(n);
+  const raw = draft?.text ? null : await readRecapFile(n);
+  if ( !draft && !raw ) return null;
+  const file = raw ? recapFromMarkdown(raw) : null;
+  return { n, title: draft?.title || file?.title || "", text: draft?.text || file?.text || "", location: draft?.location ?? null,
+    md: draft?.text ? !!draft.md : !!file, draft: !!draft, file: file ? Log.recapFile(n - 1) : null };
+}
+
+const recapHTML = async (text, md) => (!text ? "" : md ? Log.mdToHTML(text)
+  : text.split(/\n\s*\n/).map(p => `<p>${esc(p).replace(/\n/g, "<br>")}</p>`).join(""));
+
+/** Carry on with the last session after it was ended (GM): the same log goes on recording. */
+async function resumeSession() {
+  if ( !game.user.isGM || Log.live() ) return;
+  const last = sessions().at(-1);
+  if ( !last ) return;
+  const live = await Log.resume({ n: last.n, title: last.title });
+  await setState({ live });
+  if ( Hearth.instance ) Object.assign(Hearth.instance, { viewN: last.n, resetScroll: true });
+  ui.notifications.info(`Session ${last.n} is running again, and its log carries on. End it again when you're done.`);
+}
+
 async function beginSession() {
   if ( !game.user.isGM ) return;
   const running = Log.live();
@@ -289,18 +332,17 @@ async function beginSession() {
   }
   const list = sessions();
   const n = Math.max(Number(state().session) || 0, list.at(-1)?.n ?? 0) + 1;
-  // A recap written outside Foundry (e.g. in Obsidian) as "Session N - Recap.md" in the session-logs folder.
-  const prepared = Tools.draftFor(n);
-  const draftMd = !prepared && n > 1 ? await Log.readFile(Log.recapFile(n - 1)) : null;
-  const draft = prepared ? { title: prepared.title, text: prepared.text } : draftMd ? recapFromMarkdown(draftMd) : { title: "", text: "" };
+  recapFile.at = 0; // read it afresh
+  const next = await upcoming(n);
+  const draft = next ?? { title: "", text: "" };
   const content = `<div class="campaign-hearth-dialog cui">
     <div class="form-group"><label>Session</label><input type="number" name="n" value="${n}" min="1" step="1"></div>
     <div class="form-group"><label>Title</label><input type="text" name="title" value="${esc(draft.title)}" placeholder="Optional, e.g. Smoke over the Crossroads"></div>
-    ${prepared ? `<p class="hh-draft-note"><i class="fa-solid fa-pen-nib"></i> Filled in from the session ${n} you prepared.</p>` : ""}
-    ${draftMd ? `<p class="hh-draft-note"><i class="fa-solid fa-feather"></i> The recap of session ${n - 1} is filled in from <b>${esc(Log.recapFile(n - 1))}</b> (session-logs folder). Change anything you like.</p>` : ""}
+    ${next?.draft ? `<p class="hh-draft-note"><i class="fa-solid fa-pen-nib"></i> Filled in from the session ${n} you prepared.</p>` : ""}
+    ${next?.file ? `<p class="hh-draft-note"><i class="fa-solid fa-feather"></i> The recap of session ${n - 1} is filled in from <b>${esc(next.file)}</b> (session-logs folder). Change anything you like.</p>` : ""}
     <div class="form-group stacked"><label>${n === 1 ? "The campaign intro" : "Previously on…"}</label>
       <textarea name="recap" rows="11" placeholder="${n === 1 ? "Set the scene for the first session: the world, the war, why the party is here. Or leave it blank." : "What happened last time."} Blank lines start new paragraphs. You can format it and add links later with Edit recap.">${esc(draft.text)}</textarea></div>
-    <div class="form-group"><label>Where the party is</label><input type="text" name="location" value="${esc(String(prepared?.location || state().location || ""))}" placeholder="${esc(locationText() || "e.g. On the road to Thornhill")}"></div>
+    <div class="form-group"><label>Where the party is</label><input type="text" name="location" value="${esc(String(next?.location || state().location || ""))}" placeholder="${esc(locationText() || "e.g. On the road to Thornhill")}"></div>
     <div class="form-group"><label>Players</label><select name="reveal">
       <option value="now">Show the recap now</option><option value="later">Keep it hidden until I reveal it</option></select></div>
     <div class="form-group"><label class="checkbox"><input type="checkbox" name="open" checked> Open the Hearth for everyone${holdOn() ? " and keep players there until you let them in" : ""}</label></div>
@@ -315,14 +357,15 @@ async function beginSession() {
   if ( saveOnly ) {
     // Keep everything as the draft of this session; Begin (or the Prepare button) picks it up again.
     const dn = Math.max(1, Math.round(Number(data.n) || n));
-    await setState({ draft: { n: dn, title: String(data.title ?? "").trim(), text: String(data.recap ?? "").trim(), location: String(data.location ?? "").trim() } });
+    await setState({ draft: { n: dn, title: String(data.title ?? "").trim(), text: String(data.recap ?? "").trim(), location: String(data.location ?? "").trim(), md: !!next?.md } });
+    if ( Hearth.instance ) Hearth.instance.viewN = null;
     ui.notifications.info(`Session ${dn} saved as a draft. Nothing has started; players see no change.`);
     return;
   }
   const num = Math.max(1, Math.round(Number(data.n) || n));
   const title = String(data.title ?? "").trim();
   const text = String(data.recap ?? "").trim();
-  const html = !text ? "" : draftMd && text === draft.text ? await Log.mdToHTML(text) : text.split(/\n\s*\n/).map(p => `<p>${esc(p).replace(/\n/g, "<br>")}</p>`).join("");
+  const html = await recapHTML(text, next?.md);
   const before = locationText();
   await setState({ location: String(data.location ?? "").trim() });
   const where = locationText();
@@ -374,7 +417,7 @@ async function endSession({ ask = true } = {}) {
       <p>The log of session ${l.n} has <b>${c.combats}</b> combat${c.combats === 1 ? "" : "s"}, <b>${c.rolls}</b> roll${c.rolls === 1 ? "" : "s"} (${c.crits} critical) and <b>${c.notes}</b> note${c.notes === 1 ? "" : "s"}.</p>
       <div class="form-group stacked"><label>Anything to add before it's saved?</label>
         <textarea name="notes" rows="5" placeholder="Optional: what mattered, what the players decided, what to pick up next time."></textarea></div>
-      <p class="hint">The log is saved to the Session Logs journal (GM only) and as <b>${esc(Log.logFile(l.n))}</b> in <code>${esc(Log.logDir())}</code>. In-world time stops here until the next Begin session.</p>
+      <p class="hint">The log is saved to the Session Logs journal (GM only) and as <b>${esc(Log.logFile(l.n))}</b> in <code>${esc(Log.logDir())}</code>. You can pick the session up again afterwards with <b>Resume</b>.</p>
     </div>`;
     const data = await DialogV2.prompt({ classes: ["cui-app", "cui-dialog"], window: { title: `End session ${l.n}`, icon: "fa-solid fa-flag-checkered" }, content, rejectClose: false, position: { width: 560 },
       ok: { label: "End and save the log", icon: "fa-solid fa-flag-checkered", callback: (event, button) => new foundry.applications.ux.FormDataExtended(button.form).object } });
@@ -382,6 +425,8 @@ async function endSession({ ask = true } = {}) {
     notes = String(data.notes ?? "");
   }
   const res = await Log.end({ notes });
+  recapFile.at = 0;
+  if ( Hearth.instance ) Hearth.instance.viewN = null; // on to the next session's recap, if there is one
   await setState({ live: null });
   if ( res?.path ) ui.notifications.info(`Session ${l.n} ended. Log saved: ${res.path}`);
   else ui.notifications.warn(`Session ${l.n} ended. The log is in the Session Logs journal; the file couldn't be written (see the console).`);
@@ -472,10 +517,15 @@ export class Hearth extends ApplicationV2 {
   }
 
   viewN = null;
+  /** The session shown before it has begun (GM only): see upcoming(). Null when a real one is on screen. */
+  coming = null;
   mode = "board";
   arrange = false;
   filter = "";
+  /** While the GM is adjusting the picture: { path, fit }. */
+  fitting = null;
   #embers = null;
+  #artResize = null;
 
   async _renderHTML() {
     const GM = gmView();
@@ -484,17 +534,24 @@ export class Hearth extends ApplicationV2 {
     const latest = list.at(-1) ?? null;
     let view = list.find(x => x.n === this.viewN) ?? latest;
     if ( view && !GM && !view.revealed ) view = [...list].reverse().find(x => x.revealed) ?? null;
+    // Between sessions the GM sees what the next one opens with; during one, the arrow leads to it.
+    const nextN = Math.max(Number(s.session) || 0, latest?.n ?? 0) + 1;
+    const next = GM ? (Log.live() ? (Tools.draftFor(nextN) ? await upcoming(nextN) : null) : await upcoming(nextN)) : null;
+    this.coming = next && (this.viewN === next.n || (!Log.live() && !list.some(x => x.n === this.viewN))) ? next : null;
+    if ( this.coming ) { view = null; this.coming.html = await recapHTML(next.text, next.md); }
     const art = view?.art || s.art || DEFAULT_ART;
+    if ( this.fitting && (!GM || this.fitting.path !== art) ) this.fitting = null;
+    const fit = this.fitting?.fit ?? savedFit(art);
     const zone = safe(() => atlas()?.partyZone());
     const weather = weatherNow();
     // The newest session can be hidden from players while its recap is drafted; the number still shows.
     const current = Math.max(Number(s.session) || 0, latest?.n ?? 0);
-    const sessionLabel = `Session ${current || 1}`;
-    const curSpan = latest?.n === current ? currentSpan(latest) : null;
+    const sessionLabel = `Session ${this.coming?.n ?? (current || 1)}`;
+    const curSpan = !this.coming && latest?.n === current ? currentSpan(latest) : null;
     const running = Log.live();
     const held = playersHeld();
     const where = locationText();
-    const headTitle = latest?.n === current ? latest.title : "";
+    const headTitle = this.coming ? this.coming.title : latest?.n === current ? latest.title : "";
 
     const panels = [];
     for ( const [key, label] of PANELS ) {
@@ -505,7 +562,7 @@ export class Hearth extends ApplicationV2 {
       panels.push(this.#panel(key, label, body, shown));
     }
 
-    return `<div class="hh-root ${this.arrange ? "hh-arranging" : ""}" data-orient="portrait">
+    return `<div class="hh-root ${this.arrange ? "hh-arranging" : ""} ${this.fitting ? "hh-fitting" : ""}" data-art="${esc(art)}" data-title="${fit?.title ?? "bottom"}" data-orient="${art ? Fit.orientation(fit, artSizes.get(artURL(art))) : "portrait"}">
       <section class="hh-art">
         <div class="hh-art-img ${art ? "" : "hh-noart"}" ${art ? `style="--art:url('${artURL(art)}')"` : ""}></div>
         <canvas class="hh-embers"></canvas>
@@ -516,13 +573,15 @@ export class Hearth extends ApplicationV2 {
           ${headTitle ? `<div class="hh-subtitle">${esc(headTitle)}</div>` : ""}
           <div class="hh-meta">
             ${todayText() ? `<span><i class="fa-solid fa-calendar-day"></i>${esc(todayText())}</span>` : ""}
+            ${this.coming ? `<span title="Only you see this"><i class="fa-solid fa-pen-nib"></i>Not started yet</span>` : ""}
             ${curSpan ? `<span title="In-world days since this session began"><i class="fa-solid fa-hourglass-half"></i>Day ${curSpan.days + 1} of this session</span>` : ""}
             ${weather?.text ? `<span><i class="fa-solid fa-cloud-sun-rain"></i>${esc(weather.season ? `${weather.season}, ` : "")}${esc(weather.text)}</span>` : ""}
             ${where ? `<span><i class="fa-solid fa-location-dot"></i>${esc(where)}</span>` : ""}
           </div>
           ${GM && running ? `<div class="hh-rec" title="The session log is recording combats, rolls, loot, days and /note lines"><i></i>Recording session ${running.n}</div>` : ""}
         </header>
-        ${GM ? `<button type="button" class="hh-art-btn" data-act="art" title="Choose the art for this session (or drop an image file on the art)"><i class="fa-solid fa-image"></i> ${art ? "Art" : "Choose art"}</button>` : ""}
+        ${this.fitting ? this.#fitTools(fit) : GM ? `<div class="hh-art-btns"><button type="button" class="hh-art-btn" data-act="art" title="Choose the art for this session (or drop an image file on the art)"><i class="fa-solid fa-image"></i> ${art ? "Art" : "Choose art"}</button>
+          ${art ? `<button type="button" class="hh-art-btn" data-act="art-fit" title="Move and zoom this picture, and choose how it's laid out"><i class="fa-solid fa-up-down-left-right"></i> Adjust</button>` : ""}</div>` : ""}
       </section>
       <section class="hh-board cui">
         <nav class="hh-bar">
@@ -531,7 +590,8 @@ export class Hearth extends ApplicationV2 {
           <button type="button" class="cui-btn hh-btn hh-icon ${this.mode === "chronicle" ? "hh-on" : ""}" data-act="chronicle" title="${this.mode === "chronicle" ? "Back to the board" : "The chronicle: every session on the calendar"}"><i class="fa-solid fa-timeline"></i></button>
           ${GM && running ? `<button type="button" class="cui-btn hh-btn hh-icon" data-act="note" title="Add a note to the session log (anyone can also type /note … in chat)"><i class="fa-solid fa-feather"></i></button>
             <button type="button" class="cui-btn hh-btn hh-end" data-act="end" title="End the session and save its log"><i class="fa-solid fa-flag-checkered"></i><span>End session ${running.n}</span></button>` : ""}
-          ${GM ? `<button type="button" class="cui-btn hh-btn ${Tools.draftFor(current + 1) ? "hh-on" : ""}" data-act="prepare" title="${Tools.draftFor(current + 1) ? `Session ${current + 1} is drafted: edit it. Nothing starts until you begin it` : `Write session ${current + 1} ahead of time (title, recap, where the party is) without starting it`}"><i class="fa-solid fa-pen-nib"></i><span>${Tools.draftFor(current + 1) ? `Edit session ${current + 1}` : `Prepare session ${current + 1}`}</span></button>` : ""}
+          ${GM && !(this.coming && this.mode !== "chronicle") ? `<button type="button" class="cui-btn hh-btn ${Tools.draftFor(current + 1) ? "hh-on" : ""}" data-act="prepare" title="${Tools.draftFor(current + 1) ? `Session ${current + 1} is drafted: edit it. Nothing starts until you begin it` : `Write session ${current + 1} ahead of time (title, recap, where the party is) without starting it`}"><i class="fa-solid fa-pen-nib"></i><span>${Tools.draftFor(current + 1) ? `Edit session ${current + 1}` : `Prepare session ${current + 1}`}</span></button>` : ""}
+          ${GM && !running && latest ? `<button type="button" class="cui-btn hh-btn" data-act="resume" title="Carry on with session ${latest.n} after ending it: the same log goes on recording. Players see no change"><i class="fa-solid fa-play"></i><span>Resume</span></button>` : ""}
           ${GM && !running ? `<button type="button" class="cui-btn hh-btn" data-act="begin" title="Start the next session: write its recap and open the Hearth for everyone"><i class="fa-solid fa-fire"></i><span>Begin session ${current + 1}</span></button>` : ""}
           ${GM ? `
             ${held ? `<button type="button" class="cui-btn hh-btn hh-on" data-act="release" title="Players can't leave the Hearth until you click this. It closes the Hearth on every player's screen"><i class="fa-solid fa-door-open"></i><span>Let players in</span></button>`
@@ -543,7 +603,7 @@ export class Hearth extends ApplicationV2 {
         </nav>
         ${this.asPlayer ? `<div class="hh-preview"><i class="fa-solid fa-user"></i> You're seeing what players see. <button type="button" class="hh-more" data-act="as-player">Back to the GM view</button></div>` : ""}
         ${this.mode === "chronicle" ? `<div class="hh-scroll" data-scroll="chronicle">${this.#chronicle(list, running)}</div>` : `<div class="hh-scroll" data-scroll="board">
-          ${this.#recap(view, list)}
+          ${this.#recap(view, list, next)}
           <div class="hh-grid">${panels.join("")}</div>
         </div>`}
       </section>
@@ -568,12 +628,28 @@ export class Hearth extends ApplicationV2 {
   }
 
   _onClose(options) {
+    this.fitting = null;
+    this.#artResize?.disconnect();
     this.#embers?.stop();
     this.#embers = null;
     super._onClose?.(options);
   }
 
   /* ---------- pieces ---------- */
+
+  #fitTools(fit) {
+    const opt = (v, label, on) => `<option value="${v}" ${v === on ? "selected" : ""}>${label}</option>`;
+    return `<div class="hh-fit-tools cui">
+      <p>Drag the picture to move it. Scroll to zoom.</p>
+      <label>Zoom <input type="range" name="zoom" min="${Math.round(Fit.MIN_ZOOM * 100)}" max="${Math.round(Fit.MAX_ZOOM * 100)}" step="1"></label>
+      <label>Picture <select name="layout">${opt("auto", "Automatic", fit.layout)}${opt("beside", "Beside the board", fit.layout)}${opt("behind", "Behind everything", fit.layout)}</select></label>
+      <label>Title <select name="title">${opt("bottom", "At the bottom", fit.title)}${opt("top", "At the top", fit.title)}</select></label>
+      <div><button type="button" class="cui-btn" data-act="fit-whole" title="Shrink it until all of it shows">Whole picture</button>
+        <button type="button" class="cui-btn" data-act="fit-reset" title="Back to how the Hearth places it by itself">Reset</button></div>
+      <div><button type="button" class="cui-btn" data-act="fit-save"><i class="fa-solid fa-check"></i> Save</button>
+        <button type="button" class="cui-btn" data-act="fit-cancel">Cancel</button></div>
+    </div>`;
+  }
 
   #panel(key, label, body, shown) {
     const eye = gmView() ? `<button type="button" class="hh-eye ${shown ? "" : "hh-off"}" data-act="panel" data-key="${key}"
@@ -596,21 +672,38 @@ export class Hearth extends ApplicationV2 {
     return `<div class="hh-links">${out.join("")}</div>`;
   }
 
-  #recap(view, list) {
+  #recap(view, list, next = null) {
     const GM = gmView();
+    if ( this.coming ) {
+      const c = this.coming, last = list.at(-1), running = Log.live();
+      return `<article class="hh-recap hh-coming cui">
+        <header>
+          <button type="button" class="hh-nav" data-act="view" data-n="${last?.n ?? ""}" ${last ? "" : "disabled"} title="Earlier session"><i class="fa-solid fa-chevron-left"></i></button>
+          <div class="hh-recap-head">
+            <div class="hh-kicker">${c.n === 1 ? "The story begins" : "Previously on…"} · session ${c.n}</div>
+            <h2>${esc(c.title || `Session ${c.n}`)}</h2>
+          </div>
+          <button type="button" class="hh-nav" disabled title="Later session"><i class="fa-solid fa-chevron-right"></i></button>
+        </header>
+        <p class="hh-coming-note"><i class="fa-solid fa-eye-slash"></i> Only you can see this. Session ${c.n} hasn't started${c.file ? `; the text is from ${esc(c.file)}` : ""}.</p>
+        <div class="hh-recap-text" data-scroll="recap">${c.html || `<p class="hh-muted">No recap written yet.</p>`}</div>
+        <footer>
+          <button type="button" class="cui-btn hh-btn" data-act="prepare"><i class="fa-solid fa-pen-nib"></i><span>${c.n === 1 ? "Edit the intro" : "Edit recap"}</span></button>
+          ${running ? "" : `<button type="button" class="cui-btn hh-btn" data-act="begin"><i class="fa-solid fa-fire"></i><span>Begin session ${c.n}</span></button>`}
+        </footer>
+      </article>`;
+    }
     if ( !view ) {
-      const draft = GM ? Tools.draftFor(1) : null;
       return `<article class="hh-recap hh-recap-empty cui">
-        <h2>${draft?.title ? esc(draft.title) : "The story begins…"}</h2>
-        ${draft?.text ? `<div class="hh-draft">${draft.text.split(/\n\s*\n/).map(p => `<p>${esc(p)}</p>`).join("")}</div><p class="hh-muted"><i class="fa-solid fa-pen-nib"></i> Your draft of the campaign intro. Players see it when you begin session 1.</p>`
-          : `<p class="hh-muted">${GM ? "No sessions yet. Write the campaign intro now with <b>Prepare session 1</b>, or when you <b>Begin session 1</b>. From session 2 on, this card is the \"Previously on…\" recap; each one is a page of the Session Recaps journal." : "The tale hasn't been told yet. It begins when the GM starts the first session."}</p>`}
-        ${GM ? `<div class="hh-recap-tools"><button type="button" class="cui-btn hh-btn" data-act="prepare"><i class="fa-solid fa-pen-nib"></i><span>${draft ? "Edit the intro" : "Prepare session 1"}</span></button></div>` : ""}
+        <h2>The story begins…</h2>
+        <p class="hh-muted">${GM ? "No sessions yet. Write the campaign intro now with <b>Prepare session 1</b>, or when you <b>Begin session 1</b>. From session 2 on, this card is the \"Previously on…\" recap; each one is a page of the Session Recaps journal." : "The tale hasn't been told yet. It begins when the GM starts the first session."}</p>
+        ${GM ? `<div class="hh-recap-tools"><button type="button" class="cui-btn hh-btn" data-act="prepare"><i class="fa-solid fa-pen-nib"></i><span>Prepare session 1</span></button></div>` : ""}
       </article>`;
     }
     const i = list.indexOf(view);
-    const prev = list[i - 1], next = list[i + 1];
+    const prev = list[i - 1], later = list[i + 1];
     const visiblePrev = GM ? prev : [...list.slice(0, i)].reverse().find(x => x.revealed);
-    const visibleNext = GM ? next : list.slice(i + 1).find(x => x.revealed);
+    const visibleNext = GM ? later ?? next : list.slice(i + 1).find(x => x.revealed);
     const enriched = this._enriched?.[view.page.id] ?? "";
     const body = enriched.trim() ? enriched : `<p class="hh-muted">${GM ? "No recap written yet. Use <b>Edit recap</b>." : "No recap for this session."}</p>`;
     return `<article class="hh-recap cui" data-page="${view.page.id}">
@@ -673,7 +766,7 @@ export class Hearth extends ApplicationV2 {
         <div class="hh-chron-when"><b>${esc(when)}</b><small>${esc(s?.name ?? "")}</small></div>
         <div class="hh-chron-node"><i></i></div>
         <div class="hh-chron-card">
-          <div class="hh-chron-art" style="--art:url('${artURL(x.art || DEFAULT_ART)}')"></div>
+          <div class="hh-chron-art" style="--art:url('${artURL(x.art || DEFAULT_ART)}')${savedFit(x.art) ? `;background-position:${Math.round(savedFit(x.art).x * 100)}% ${Math.round(savedFit(x.art).y * 100)}%` : ""}"></div>
           <div class="hh-chron-main">
             <div class="hh-kicker">Session ${x.n}${!x.revealed ? ` · <span class="hh-tag">${GM ? "hidden from players" : "not yet told"}</span>` : ""}</div>
             <h3>${esc(hidden ? `Session ${x.n}` : (x.title || `Session ${x.n}`))}</h3>
@@ -1034,6 +1127,7 @@ export class Hearth extends ApplicationV2 {
   }
 
   #bind(root) {
+    if ( this.fitting ) this.#bindFit(root);
     root.querySelector("[data-form=thread]")?.addEventListener("submit", async ev => {
       ev.preventDefault();
       const input = ev.currentTarget.elements.text;
@@ -1074,7 +1168,8 @@ export class Hearth extends ApplicationV2 {
       }
       case "view": { this.viewN = Number(el.dataset.n); this.element.querySelector("[data-scroll=recap]")?.scrollTo(0, 0); return this.render(); }
       case "begin": return GM && beginSession();
-      case "prepare": return GM && Tools.prepareNext(Math.max(Number(state().session) || 0, sessions().at(-1)?.n ?? 0) + 1);
+      case "prepare": return GM && Tools.prepareNext(currentN() + 1);
+      case "resume": return GM && resumeSession();
       case "as-player": if ( GM ) { this.asPlayer = !this.asPlayer; this.arrange = false; return this.render(); } return;
       case "set-date": return GM && Tools.setDate();
       case "wx-edit": return GM && Tools.WeatherEditor.open();
@@ -1108,6 +1203,11 @@ export class Hearth extends ApplicationV2 {
         return;
       }
       case "art": return GM && this.#chooseArt();
+      case "art-fit": return GM && this.#startFit();
+      case "fit-whole": return this.#setFit({ x: 0.5, y: 0.5, ox: 0, oy: 0, zoom: 0 });
+      case "fit-reset": return this.#setFit(Fit.standard(Fit.orientation(null, this.#artSize())));
+      case "fit-cancel": this.fitting = null; return this.render();
+      case "fit-save": return this.#saveFit();
       case "stash-create": return createStash();
       case "clock-shown": {
         // One clock at a time: the Ledger's own "players see it" flag (the Ledger's Clocks tab shows the same).
@@ -1153,15 +1253,16 @@ export class Hearth extends ApplicationV2 {
   async #useArt(path) {
     if ( !path ) return;
     const list = sessions();
-    const view = list.find(x => x.n === this.viewN) ?? list.at(-1);
-    await setState({ art: path, artHistory: [path, ...(state().artHistory ?? []).filter(p => p !== path)].slice(0, 40) });
+    const view = this.coming ? null : list.find(x => x.n === this.viewN) ?? list.at(-1);
+    await setState({ art: path, artHistory: [path, ...(state().artHistory ?? []).filter(p => p !== path)].slice(0, 40),
+      artRemoved: (state().artRemoved ?? []).filter(p => p !== path) });
     if ( view ) await view.page.setFlag(ID, "art", path);
     this.render();
   }
 
   async #chooseArt() {
     const list = sessions();
-    const view = list.find(x => x.n === this.viewN) ?? list.at(-1);
+    const view = this.coming ? null : list.find(x => x.n === this.viewN) ?? list.at(-1);
     const current = view?.art || state().art || DEFAULT_ART;
     const apply = path => this.#useArt(path);
     const used = Tools.artHistory();
@@ -1172,15 +1273,23 @@ export class Hearth extends ApplicationV2 {
       const res = await foundry.applications.apps.FilePicker.implementation.browse("data", dir).catch(() => null);
       for ( const f of res?.files ?? [] ) if ( /\.(webp|png|jpe?g)$/i.test(f) && !/world-map/i.test(f) && !/\/item-|sidebar-/i.test(f) ) files.push(f);
     }
-    const tile = f => `<button type="button" class="hh-gal ${f === current ? "hh-on" : ""}" data-path="${esc(f)}" title="${esc(decodeURIComponent(f.split("/").pop()))}">
-      <img src="${esc(f)}" loading="lazy" alt=""></button>`;
-    const usedTiles = used.map(tile).join("");
-    const tiles = files.filter(f => !used.includes(f)).map(f => `<button type="button" class="hh-gal ${f === current ? "hh-on" : ""}" data-path="${esc(f)}" title="${esc(decodeURIComponent(f.split("/").pop()))}">
-      <img src="${esc(f)}" loading="lazy" alt=""></button>`).join("");
-    const content = `<div class="campaign-hearth-dialog cui"><p>Pick the art for ${view ? `session ${view.n}` : "the Hearth"}. Each session keeps its own art, so earlier recaps show theirs. Tall art sits beside the board; wide art fills the screen behind it.</p>
-      ${usedTiles ? `<h4>Used before</h4><div class="hh-gallery">${usedTiles}</div><h4>More art</h4>` : ""}
-      <div class="hh-gallery">${tiles || `<p>No other art found in the campaign modules.</p>`}</div>
-      <p class="hint"><i class="fa-solid fa-upload"></i> Or drop an image file straight onto the Hearth's art, or use Browse files to upload one.</p></div>`;
+    const removed = new Set(state().artRemoved ?? []);
+    const tile = f => {
+      const name = esc(safe(() => decodeURIComponent(f.split("/").pop()), f)), gone = removed.has(f);
+      return `<div class="hh-tile"><button type="button" class="hh-gal ${f === current && !gone ? "hh-on" : ""}" data-path="${esc(f)}" title="${name}"><img src="${esc(f)}" loading="lazy" alt=""></button>
+        <button type="button" class="hh-gal-x" data-path="${esc(f)}" title="${gone ? "Put it back" : "Remove from this list"}" aria-label="${gone ? "Put back" : "Remove"} ${name}"><i class="fa-solid ${gone ? "fa-rotate-left" : "fa-xmark"}"></i></button></div>`;
+    };
+    const galleries = () => {
+      const more = files.filter(f => !used.includes(f)), all = [...used, ...more], keep = f => !removed.has(f);
+      const gallery = l => `<div class="hh-gallery">${l.map(tile).join("")}</div>`, gone = all.filter(f => !keep(f));
+      const a = used.filter(keep), b = more.filter(keep);
+      return `${a.length ? `<h4>Used before</h4>${gallery(a)}` : ""}${b.length ? `<h4>More art</h4>${gallery(b)}` : ""}
+        ${a.length || b.length ? "" : `<p>No art to pick from yet. Browse files to choose or upload some.</p>`}
+        ${gone.length ? `<details class="hh-gone"><summary>Removed (${gone.length})</summary>${gallery(gone)}</details>` : ""}`;
+    };
+    const content = `<div class="campaign-hearth-dialog cui"><p>Pick the art for ${view ? `session ${view.n}` : "the Hearth"}. Each session keeps its own art, so earlier recaps show theirs. If a picture doesn't fit well, use <b>Adjust</b> on the Hearth afterwards.</p>
+      <div class="hh-galleries">${galleries()}</div>
+      <p class="hint"><i class="fa-solid fa-upload"></i> Or drop an image file straight onto the Hearth's art, or use Browse files to upload one. Removing a picture only takes it off this list: the file stays, and so do sessions that use it.</p></div>`;
     let picked = null;
     const choice = await DialogV2.wait({ classes: ["cui-app", "cui-dialog"],
       window: { title: "Hearth art", icon: "fa-solid fa-image" }, position: { width: 720 }, content, rejectClose: false,
@@ -1188,11 +1297,26 @@ export class Hearth extends ApplicationV2 {
         { action: "browse", label: "Browse files…", icon: "fa-solid fa-folder-open" }],
       render: (event, dialog) => {
         const el = dialog.element ?? event?.target?.element;
-        el?.querySelectorAll(".hh-gal").forEach(b => b.addEventListener("click", () => {
-          el.querySelectorAll(".hh-gal").forEach(x => x.classList.toggle("hh-on", x === b));
-          picked = b.dataset.path;
-        }));
-        el?.querySelectorAll(".hh-gal").forEach(b => b.addEventListener("dblclick", () => { picked = b.dataset.path; el.querySelector("[data-action=use]")?.click(); }));
+        const box = el?.querySelector(".hh-galleries");
+        box?.addEventListener("click", async ev => {
+          const x = ev.target.closest(".hh-gal-x"), pic = ev.target.closest(".hh-gal");
+          if ( pic ) {
+            picked = pic.dataset.path;
+            box.querySelectorAll(".hh-gal").forEach(t => t.classList.toggle("hh-on", t === pic));
+          }
+          if ( !x ) return;
+          const path = x.dataset.path, open = !!box.querySelector(".hh-gone")?.open, tops = [...box.querySelectorAll(".hh-gallery")].map(g => g.scrollTop);
+          if ( !removed.delete(path) ) { removed.add(path); if ( picked === path ) picked = null; }
+          box.innerHTML = galleries();
+          if ( picked ) box.querySelectorAll(".hh-gal").forEach(t => t.classList.toggle("hh-on", t.dataset.path === picked));
+          box.querySelectorAll(".hh-gallery").forEach((g, i) => { g.scrollTop = tops[i] ?? 0; });
+          if ( open && box.querySelector(".hh-gone") ) box.querySelector(".hh-gone").open = true;
+          await setState({ artRemoved: [...removed] });
+        });
+        box?.addEventListener("dblclick", ev => {
+          const pic = ev.target.closest(".hh-gal");
+          if ( pic ) { picked = pic.dataset.path; el.querySelector("[data-action=use]")?.click(); }
+        });
       }
     });
     if ( choice === "browse" ) {
@@ -1202,17 +1326,101 @@ export class Hearth extends ApplicationV2 {
     if ( choice ) return apply(choice);
   }
 
-  /** Tall art sits in a column beside the board; wide art fills the screen behind it. */
+  /** Tall art sits in a column beside the board; wide art fills the screen behind it. The GM can choose otherwise. */
   #orient(root) {
-    const el = root.querySelector(".hh-art-img");
-    const url = el?.style.getPropertyValue("--art").replace(/^url\(['"]?|['"]?\)$/g, "");
-    if ( !url ) return;
-    const img = new Image();
-    img.onload = () => {
-      const wide = img.naturalWidth / Math.max(1, img.naturalHeight) > 1.15;
-      root.querySelector(".hh-root")?.setAttribute("data-orient", wide ? "landscape" : "portrait");
-    };
-    img.src = url;
+    this.#artResize?.disconnect();
+    const el = root.querySelector(".hh-art-img"), path = root.querySelector(".hh-root")?.dataset.art;
+    if ( !el || !path ) return;
+    const url = artURL(path);
+    if ( !artSizes.has(url) ) {
+      const img = new Image();
+      img.onload = () => { artSizes.set(url, { w: img.naturalWidth || 1, h: img.naturalHeight || 1 }); if ( el.isConnected ) this.#orient(root); };
+      img.src = url;
+      return;
+    }
+    this.#placeArt();
+    // The picture's space changes with the window and with the layout.
+    this.#artResize = new ResizeObserver(() => this.#placeArt());
+    this.#artResize.observe(el);
+  }
+
+  /** The picture on screen: its element, path, own size and the space it has. */
+  #artNow() {
+    const root = this.element?.querySelector(".hh-root"), el = root?.querySelector(".hh-art-img"), path = root?.dataset.art;
+    return { root, el, path, size: path ? artSizes.get(artURL(path)) : null, box: { w: el?.offsetWidth || 1, h: el?.offsetHeight || 1 } };
+  }
+  #artSize() { return this.#artNow().size; }
+
+  #placeArt() {
+    const { root, el, path, size } = this.#artNow();
+    if ( !size ) return;
+    const fit = this.fitting?.path === path ? this.fitting.fit : savedFit(path);
+    root.dataset.orient = Fit.orientation(fit, size);
+    root.dataset.title = fit?.title ?? "bottom";
+    el.classList.toggle("hh-fit", !!fit);
+    if ( !fit ) { el.classList.remove("hh-gap"); return; }
+    const p = Fit.place(fit, size, this.#artNow().box); // measured after the layout is set
+    el.style.setProperty("--fit-pos", `${p.left.toFixed(1)}px ${p.top.toFixed(1)}px`);
+    el.style.setProperty("--fit-size", `${p.w.toFixed(1)}px ${p.h.toFixed(1)}px`);
+    el.classList.toggle("hh-gap", p.gap);
+    const slider = root.querySelector(".hh-fit-tools [name=zoom]");
+    if ( slider ) slider.value = Math.round(p.zoom * 100);
+  }
+
+  /* ---------- adjusting the picture ---------- */
+
+  #startFit() {
+    const { path, size } = this.#artNow();
+    if ( !path ) return;
+    if ( !size ) return ui.notifications.warn("That picture hasn't loaded, so it can't be adjusted.");
+    this.fitting = { path, fit: savedFit(path) ?? Fit.standard(Fit.orientation(null, size)) };
+    this.render();
+  }
+
+  #setFit(patch) {
+    if ( !this.fitting ) return;
+    this.fitting.fit = Fit.clean({ ...this.fitting.fit, ...patch });
+    const tools = this.element.querySelector(".hh-fit-tools");
+    for ( const k of ["layout", "title"] ) if ( tools ) tools.querySelector(`[name=${k}]`).value = this.fitting.fit[k];
+    this.#placeArt();
+  }
+
+  #bindFit(root) {
+    const tools = root.querySelector(".hh-fit-tools"), el = root.querySelector(".hh-art-img");
+    if ( !tools || !el ) return;
+    const zoom = (z, at) => { const { size, box } = this.#artNow(); if ( size ) this.#setFit(Fit.zoomTo(this.fitting.fit, size, box, z, at)); };
+    tools.querySelector("[name=zoom]").addEventListener("input", ev => {
+      // Around the middle of the part that isn't under the board.
+      const r = root.querySelector(".hh-art").getBoundingClientRect(), b = el.getBoundingClientRect();
+      zoom(Number(ev.target.value) / 100, { x: r.left + r.width / 2 - b.left, y: r.top + r.height / 2 - b.top });
+    });
+    tools.querySelectorAll("select").forEach(s => s.addEventListener("change", () => this.#setFit({ [s.name]: s.value })));
+    el.addEventListener("wheel", ev => {
+      ev.preventDefault();
+      const { size, box } = this.#artNow(), b = el.getBoundingClientRect();
+      if ( size ) zoom(Fit.place(this.fitting.fit, size, box).zoom * Math.exp(-Math.sign(ev.deltaY) * 0.06), { x: ev.clientX - b.left, y: ev.clientY - b.top });
+    }, { passive: false });
+    el.addEventListener("pointerdown", ev => {
+      const { size, box } = this.#artNow();
+      if ( ev.button !== 0 || !size ) return;
+      ev.preventDefault();
+      const from = Fit.place(this.fitting.fit, size, box), sx = ev.clientX, sy = ev.clientY;
+      el.setPointerCapture(ev.pointerId);
+      const move = e => this.fitting && this.#setFit(Fit.moveTo(this.fitting.fit, { ...from, left: from.left + e.clientX - sx, top: from.top + e.clientY - sy }, box));
+      const stop = () => { el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", stop); el.removeEventListener("pointercancel", stop); };
+      el.addEventListener("pointermove", move);
+      el.addEventListener("pointerup", stop);
+      el.addEventListener("pointercancel", stop);
+    });
+  }
+
+  async #saveFit() {
+    if ( !this.fitting ) return;
+    const { path, fit } = this.fitting, plain = Fit.standard(Fit.orientation(null, this.#artSize()));
+    const rest = (state().artFit ?? []).filter(f => f.path !== path);
+    this.fitting = null;
+    await setState({ artFit: Object.keys(plain).every(k => plain[k] === fit[k]) ? rest : [...rest, { path, ...fit }] });
+    this.render();
   }
 
   #startEmbers(root) {
@@ -1227,7 +1435,8 @@ export class Hearth extends ApplicationV2 {
 function artURL(path) {
   const p = String(path ?? "");
   const abs = /^(https?:|data:|blob:)/i.test(p) ? p : foundry.utils.getRoute(p.replace(/^\/+/, ""));
-  return encodeURI(abs).replace(/'/g, "%27");
+  // Foundry's file picker and uploads give paths already encoded ("my%20art.png"): don't encode those twice.
+  return encodeURI(abs).replace(/%25([0-9a-f]{2})/gi, "%$1").replace(/'/g, "%27");
 }
 
 function clockSVG(value, size) {
@@ -1326,7 +1535,7 @@ Hooks.once("init", () => {
     log: { live: Log.live, note: text => Log.addNote(text, game.user), markdown: n => Log.logPage(n)?.getFlag(ID, "md") ?? null, folder: Log.logDir,
       readRecap: n => Log.readFile(Log.recapFile(n)) } };
   Log.configure({ party, isPC, stash: stashActor, location: locationText, weather: weatherNow });
-  Tools.configure({ state, setState, sessions, locationText, begin: () => beginSession() });
+  Tools.configure({ state, setState, sessions, locationText, begin: () => beginSession(), upcoming, prepared: () => { if ( Hearth.instance && !Log.live() ) Hearth.instance.viewN = null; } });
   Log.registerHooks();
 });
 
@@ -1351,6 +1560,13 @@ Hooks.on("getSceneControlButtons", controls => {
     return;
   }
   controls.find(c => c.name === "token")?.tools.push({ ...tool, onClick: () => Hearth.open() });
+});
+
+// Back from writing the recap somewhere else: look at the file again.
+window.addEventListener("focus", () => {
+  if ( !Hearth.instance?.rendered || !game.user?.isGM || Log.live() || Date.now() - recapFile.at < 3000 ) return;
+  recapFile.at = 0;
+  Hearth.refresh();
 });
 
 // Everything the board shows is live: redraw (debounced) when any of it changes.

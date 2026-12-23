@@ -23,6 +23,9 @@ The board (top bar, the "Previously on" card since 0.8.1, panels, calendar, thre
 - **Set the date** (pencil next to Date on The world today): day, month, year and time; moves the world clock, so rests, dawn and weather follow.
 - **Weather tables** (table button next to Weather): the four seasons' 2d6 tables (Campaign Atlas's RollTables), edited in place: ranges, weather and what it means at the table.
 - **Art**: the Art button always shows for the GM; the gallery starts with **Used before**; drop an image file on the art to upload it (into `worlds/<world>/hearth-art`) and use it.
+- **Adjust** (next to Art, 0.11.0): drag the picture to move it and scroll (or use the slider) to zoom. **Whole picture** shrinks it until all of it shows; any gap is filled with a blurred copy. Choose whether it sits beside the board or behind everything, and whether the title is at the top or the bottom. It is saved for that picture, wherever it's used, and players see it at once. **Reset** and Save goes back to the automatic placement.
+- Pictures with a space in the file name show properly since 0.11.0.
+- **Removing art from the picker** (0.11.0): the × on a picture takes it off the list; **Removed** at the bottom puts it back. Files aren't deleted, and sessions that use the picture keep it. Choosing or uploading it again also puts it back.
 - **New worlds**: no WoW art or names. The art is a plain backdrop until you choose some, and the first time the GM opens a new world a short setup asks for the calendar's name, the year, how years are written and the moons, and whether to use it as the world calendar. The shipped calendar defaults are plain (Spring..., one moon); the WoW world keeps its own saved calendar.
 - **Empty states**: before session 1, with no threads, clocks or rumors, the panels say so instead of disappearing.
 
@@ -77,6 +80,8 @@ Session 1's card reads "The story begins…" instead of "Previously on…", and 
 - **Notes:** anyone types `/note …` in chat, or the GM uses the feather button. Nothing is posted to chat: the writer gets a private "Noted" message and, when a player makes one, every GM gets a notification with the note.
 - **End session** asks for closing notes, compares the party, stash, clocks, standing and rumors with the start (XP, levels, coin, items gained and used, clocks moved, factions met, rumors posted) and writes the log as Markdown: into the GM-only **Session Logs** journal, and as `Session N - Log.md` in `worlds/<world>/session-logs`. The recap's **Log** button opens it, saves the file again or downloads it.
 - **Recap from Obsidian:** if `session-logs/Session N - Recap.md` exists (front matter `title:` or a `# Title`, then paragraphs; bold, italics and lists work), **Begin session N+1** fills the title and "Previously on…" from it.
+- **The next recap, before you begin** (0.11.0): between sessions the GM's board shows what the next session opens with, from the draft or the recap file, marked "Not started yet". Nothing starts and players see no change. While a session runs, the right arrow on the recap leads to the next draft.
+- **Resume** (0.11.0): shown after End session. The same session runs again and its log carries on; ending it again rewrites the log with everything in it.
 - In the test world, `session-logs` is a Windows junction to the vault's `Sessions/Foundry` folder (`Obsidian/WoW Campaign`), so logs land in Obsidian and recaps written there reach Foundry. The vault's `Sessions/How sessions work.md` explains the routine, `Templates/` has the plan and notes templates, and the project skill `session-recap` writes the recap from the plan, notes and log.
 - Players with file-browse permission could find the log files in Foundry's file picker; they include GM-only rolls and notes.
 

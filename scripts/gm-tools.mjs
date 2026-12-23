@@ -25,13 +25,13 @@ export function draftFor(n) {
 }
 
 export async function prepareNext(n) {
-  const d = draftFor(n) ?? { n, title: "", text: "", location: ctx.state().location ?? "" };
+  const d = await ctx.upcoming(n) ?? { n, title: "", text: "", location: ctx.state().location ?? "" };
   const content = `<div class="campaign-hearth-dialog cui">
-    <p class="hint">Write session ${n} ahead of time. Nothing changes for players until you begin it: <b>Save and begin</b> here, or <b>Begin session ${n}</b> on the Hearth later, which starts from this draft.</p>
+    <p class="hint">Write session ${n} ahead of time. It then shows on your Hearth, and only yours, until you begin it: <b>Save and begin</b> here, or <b>Begin session ${n}</b> on the Hearth later, which starts from this draft.</p>
     <div class="form-group"><label>Title</label><input type="text" name="title" value="${esc(d.title)}" placeholder="Optional, e.g. Smoke over the Crossroads"></div>
     <div class="form-group stacked"><label>${n === 1 ? "The campaign intro" : "Previously on…"}</label>
       <textarea name="text" rows="11" placeholder="${n === 1 ? "Set the scene for the first session." : "What happened last time."} Blank lines start new paragraphs.">${esc(d.text)}</textarea></div>
-    <div class="form-group"><label>Where the party is</label><input type="text" name="location" value="${esc(d.location ?? "")}" placeholder="e.g. On the road to Thornhill"></div>
+    <div class="form-group"><label>Where the party is</label><input type="text" name="location" value="${esc(d.location ?? ctx.state().location ?? "")}" placeholder="e.g. On the road to Thornhill"></div>
   </div>`;
   const res = await DialogV2.wait({ classes: ["cui-app", "cui-dialog"], window: { title: `Prepare session ${n}`, icon: "fa-solid fa-pen-nib" }, position: { width: 600 }, content, rejectClose: false,
     buttons: [{ action: "save", label: "Save draft", icon: "fa-solid fa-floppy-disk", default: true,
@@ -39,9 +39,10 @@ export async function prepareNext(n) {
       { action: "begin", label: "Save and begin", icon: "fa-solid fa-fire",
         callback: (event, button) => ({ ...new foundry.applications.ux.FormDataExtended(button.form).object, _begin: true }) },
       ...(draftFor(n) ? [{ action: "clear", label: "Discard draft", icon: "fa-solid fa-trash" }] : [])] });
+  ctx.prepared?.();
   if ( res === "clear" ) return ctx.setState({ draft: null });
   if ( !res || typeof res !== "object" ) return;
-  await ctx.setState({ draft: { n, title: String(res.title ?? "").trim(), text: String(res.text ?? "").trim(), location: String(res.location ?? "").trim() } });
+  await ctx.setState({ draft: { n, title: String(res.title ?? "").trim(), text: String(res.text ?? "").trim(), location: String(res.location ?? "").trim(), md: !!d.md } });
   if ( res._begin ) return ctx.begin?.();
 }
 
@@ -144,7 +145,7 @@ export async function uploadArt(file) {
   await FP.createDirectory("data", dir).catch(() => null);
   const res = await FP.upload("data", dir, file, {}, { notify: false });
   const path = res?.path ?? (res?.status === "success" ? `${dir}/${file.name}` : null);
-  if ( path ) await ctx.setState({ artHistory: [path, ...(ctx.state().artHistory ?? []).filter(p => p !== path)].slice(0, 40) });
+  if ( path ) await ctx.setState({ artHistory: [path, ...(ctx.state().artHistory ?? []).filter(p => p !== path)].slice(0, 40), artRemoved: (ctx.state().artRemoved ?? []).filter(p => p !== path) });
   return path;
 }
 
